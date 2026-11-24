@@ -11,9 +11,13 @@ bin_dir="$HOME/.local/bin"
 apps_dir="$HOME/.local/share/applications"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+# The browser binary is installed as OmaBrowse: Omarchy's crash notifier and
+# process lists name a process after its executable, and Chromium on Linux
+# finds its files from the executable's directory, not its name.
+binary="OmaBrowse"
+
 # Runtime files, matching the list scripts/package.sh uses.
-files="helium
-chrome_100_percent.pak
+files="chrome_100_percent.pak
 chrome_200_percent.pak
 helium_crashpad_handler
 chromedriver
@@ -29,18 +33,19 @@ vk_swiftshader_icd.json"
 
 rm -rf "$prefix"
 mkdir -p "$prefix/locales" "$bin_dir" "$apps_dir"
+cp "$out/helium" "$prefix/$binary"
 for f in $files; do
     cp -r "$out/$f" "$prefix/"
 done
 cp "$out"/locales/*.pak "$prefix/locales/"
-(cd "$prefix" && ln -sf helium chrome)
+(cd "$prefix" && ln -sf "$binary" chrome)
 
 # Launcher: same environment the upstream wrapper sets, pointed at the copy.
 cat > "$bin_dir/omabrowse" <<WRAP
 #!/bin/sh
 export CHROME_WRAPPER="$prefix/omabrowse"
 export LD_LIBRARY_PATH="$prefix:$prefix/lib\${LD_LIBRARY_PATH:+:\${LD_LIBRARY_PATH}}"
-exec "$prefix/helium" --ozone-platform=wayland --ozone-platform-hint=wayland --enable-features=AcceleratedVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxZeroCopyGL,VaapiVideoDecoder "\$@"
+exec "$prefix/$binary" --ozone-platform=wayland --ozone-platform-hint=wayland --enable-features=AcceleratedVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxZeroCopyGL,VaapiVideoDecoder "\$@"
 WRAP
 chmod +x "$bin_dir/omabrowse"
 
