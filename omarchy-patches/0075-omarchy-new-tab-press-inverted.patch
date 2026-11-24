@@ -1,0 +1,122 @@
+--- a/chrome/browser/ui/views/tabs/shared/tab_strip_flat_edge_button.h
++++ b/chrome/browser/ui/views/tabs/shared/tab_strip_flat_edge_button.h
+@@ -10,6 +10,8 @@
+ #include "ui/base/metadata/metadata_impl_macros.h"
+ #include "ui/color/color_id.h"
+ #include "ui/gfx/geometry/insets.h"
++#include "ui/views/animation/ink_drop_observer.h"
++#include "ui/views/animation/ink_drop_state.h"
+ #include "ui/views/controls/button/label_button.h"
+ #include "ui/views/layout/layout_types.h"
+ #include "ui/views/masked_targeter_delegate.h"
+@@ -17,7 +19,8 @@
+ // Button class that can display a flat edge, likely when paired with a sibling
+ // button.
+ class TabStripFlatEdgeButton : public views::LabelButton,
+-                               public views::MaskedTargeterDelegate {
++                               public views::MaskedTargeterDelegate,
++                               public views::InkDropObserver {
+   METADATA_HEADER(TabStripFlatEdgeButton, views::LabelButton)
+  public:
+   enum class FlatEdge {
+@@ -40,6 +43,10 @@
+   // views::MaskedTargeterDelegate
+   bool GetHitTestMask(SkPath* mask) const override;
+ 
++  // views::InkDropObserver:
++  void InkDropAnimationStarted() override;
++  void InkDropRippleAnimationEnded(views::InkDropState ink_drop_state) override;
++
+   void SetFlatEdge(FlatEdge flat_edge);
+   void SetCornerRadius(float corner_radius);
+   void SetIconSize(int icon_size);
+@@ -90,6 +97,10 @@
+   void UpdateLabel(bool should_show);
+   void UpdateLabelColor();
+   void UpdateHighlightPathAndInkDrop();
++  // Tracks whether the click ripple is showing. With an Omarchy theme the
++  // ripple carries the accent like the active tab, so the icon and label
++  // invert with it for as long as it shows.
++  void SetRippleShowing(bool showing);
+ 
+   // Whether the label should be shown, if there is space.
+   bool should_show_label_ = false;
+@@ -106,6 +117,7 @@
+   FlatEdge flat_edge_ = FlatEdge::kNone;
+   std::optional<float> corner_radius_;
+   bool paint_transparent_ = false;
++  bool ripple_showing_ = false;
+   base::CallbackListSubscription paint_as_active_subscription_;
+ 
+   base::RepeatingClosureList will_invoke_action_callback_list_;
+--- a/chrome/browser/ui/views/tabs/shared/tab_strip_flat_edge_button.cc
++++ b/chrome/browser/ui/views/tabs/shared/tab_strip_flat_edge_button.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/ui/views/tabs/shared/tab_strip_flat_edge_button.h"
+ 
++#include "chrome/browser/omarchy/omarchy_theme.h"
+ #include "chrome/browser/ui/color/chrome_color_id.h"
+ #include "chrome/browser/ui/layout_constants.h"
+ #include "chrome/browser/ui/views/toolbar/toolbar_ink_drop_util.h"
+@@ -76,9 +77,47 @@
+       GetLayoutConstant(LayoutConstant::kVerticalTabStripComboButtonIconSize));
+   SetImageLabelSpacing(kButtonWithLabelPadding);
+   SetInsets(gfx::Insets());
++  views::InkDrop::Get(this)->GetInkDrop()->AddObserver(this);
+ }
+ 
+-TabStripFlatEdgeButton::~TabStripFlatEdgeButton() = default;
++TabStripFlatEdgeButton::~TabStripFlatEdgeButton() {
++  if (views::InkDrop::Get(this)->HasInkDrop()) {
++    views::InkDrop::Get(this)->GetInkDrop()->RemoveObserver(this);
++  }
++}
++
++void TabStripFlatEdgeButton::InkDropAnimationStarted() {
++  // Also called for the hover highlight, when the ripple target is hidden.
++  const views::InkDropState state =
++      views::InkDrop::Get(this)->GetInkDrop()->GetTargetInkDropState();
++  SetRippleShowing(state != views::InkDropState::HIDDEN &&
++                   state != views::InkDropState::DEACTIVATED);
++}
++
++void TabStripFlatEdgeButton::InkDropRippleAnimationEnded(
++    views::InkDropState ink_drop_state) {
++  if (ink_drop_state == views::InkDropState::HIDDEN ||
++      ink_drop_state == views::InkDropState::DEACTIVATED) {
++    SetRippleShowing(false);
++  }
++}
++
++void TabStripFlatEdgeButton::SetRippleShowing(bool showing) {
++  showing = showing && omarchy::OmarchyTheme::GetInstance()->has_theme();
++  if (ripple_showing_ == showing) {
++    return;
++  }
++  ripple_showing_ = showing;
++  const std::optional<ui::ImageModel>& model =
++      GetImageModel(views::Button::STATE_NORMAL);
++  if (model && model->IsVectorIcon()) {
++    UpdateIcon(*model);
++  }
++  if (should_show_label_) {
++    UpdateLabelColor();
++  }
++  SchedulePaint();
++}
+ 
+ gfx::Size TabStripFlatEdgeButton::CalculatePreferredSize(
+     const views::SizeBounds& available_size) const {
+@@ -299,6 +338,11 @@
+ }
+ 
+ ui::ColorId TabStripFlatEdgeButton::GetForegroundColor() const {
++  if (ripple_showing_) {
++    // The ripple is the active tab colour, so the icon and label take the
++    // active tab text colour while it shows.
++    return kColorTabForegroundActiveFrameActive;
++  }
+   if (foreground_color_id_.has_value()) {
+     return foreground_color_id_.value();
+   }
