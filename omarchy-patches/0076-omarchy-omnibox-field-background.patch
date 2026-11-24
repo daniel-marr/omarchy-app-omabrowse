@@ -1,0 +1,15 @@
+--- a/chrome/browser/omarchy/omarchy_theme_supplier.cc
++++ b/chrome/browser/omarchy/omarchy_theme_supplier.cc
+@@ -172,6 +172,12 @@
+     mixer[kColorOmniboxResultsBackgroundSelected] = {*background_};
+   }
+   if (lighter_background_) {
++    // The omnibox field itself. The COLOR_OMNIBOX_BACKGROUND property only
++    // reaches the results dropdown; the field derives from the toolbar
++    // colour, lightened until it reaches a minimum contrast, which lands on a
++    // grey the theme never defines. The hovered variant derives from this ID.
++    mixer[kColorToolbarBackgroundSubtleEmphasis] = {*lighter_background_};
++    mixer[kColorLocationBarBackground] = {*lighter_background_};
+     // The side panel search field matches the omnibox.
+     mixer[kColorSidePanelSearchFieldBackground] = {*lighter_background_};
+     // The permission chip in the omnibox derives from the active tab colours,
