@@ -1,0 +1,30 @@
+--- a/chrome/browser/ui/views/tabs/tab/tab_icon.cc
++++ b/chrome/browser/ui/views/tabs/tab/tab_icon.cc
+@@ -14,6 +14,7 @@
+ #include "cc/paint/color_filter.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/favicon/favicon_utils.h"
++#include "chrome/browser/omarchy/omarchy_theme.h"
+ #include "chrome/browser/ui/browser_element_identifiers.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
+@@ -573,7 +574,18 @@
+     return;
+   }
+ 
+-  if (!GetNonDefaultFavicon() || should_themify_favicon_) {
++  if ((!GetNonDefaultFavicon() || should_themify_favicon_) &&
++      omarchy::OmarchyTheme::GetInstance()->has_theme()) {
++    // With an Omarchy theme the default tab icon takes the toolbar icon
++    // colour, and inverts with the title on the active tab, instead of
++    // choosing a light or dark variant from the active tab's background,
++    // which carries the accent.
++    themed_favicon_ = gfx::ImageSkiaOperations::CreateColorMask(
++        favicon_.Rasterize(GetColorProvider()),
++        GetColorProvider()->GetColor(is_active_tab_
++                                         ? kColorTabForegroundActiveFrameActive
++                                         : kColorToolbarButtonIcon));
++  } else if (!GetNonDefaultFavicon() || should_themify_favicon_) {
+     themed_favicon_ = tabs::ThemeFaviconForTab(
+         favicon_.Rasterize(GetColorProvider()), *GetColorProvider());
+   } else if (is_monochrome_favicon_) {
