@@ -1,0 +1,139 @@
+--- a/chrome/browser/omarchy/omarchy_theme_supplier.cc
++++ b/chrome/browser/omarchy/omarchy_theme_supplier.cc
+@@ -13,6 +13,7 @@
+ #include "ui/color/color_mixer.h"
+ #include "ui/color/color_recipe.h"
+ #include "ui/color/color_provider.h"
++#include "ui/gfx/color_utils.h"
+ #include "third_party/skia/include/core/SkColor.h"
+ 
+ namespace omarchy {
+@@ -44,10 +45,6 @@
+     {"dark_foreground",
+      ThemeProperties::COLOR_TAB_FOREGROUND_INACTIVE_FRAME_INACTIVE_INCOGNITO},
+     {"lighter_background", ThemeProperties::COLOR_OMNIBOX_BACKGROUND},
+-    // The active tab pill matches the omnibox so it stays visible when the
+-    // header shares the sidebar colour.
+-    {"lighter_background", ThemeProperties::COLOR_TAB_BACKGROUND_ACTIVE_FRAME_ACTIVE},
+-    {"lighter_background", ThemeProperties::COLOR_TAB_BACKGROUND_ACTIVE_FRAME_INACTIVE},
+     {"lighter_background", ThemeProperties::COLOR_CONTROL_BUTTON_BACKGROUND},
+     {"accent", ThemeProperties::COLOR_NTP_LINK},
+ };
+@@ -95,6 +92,24 @@
+       it != theme.colors.end()) {
+     bright_foreground_ = to_sk(it->second);
+   }
++
++  // The active tab takes the accent, with its title, close button and alert
++  // icons inverted to whichever of the frame colour and the text colour reads
++  // better on it. The horizontal layouts and the vertical sidebar share these
++  // four properties, so both show the current tab as a highlight.
++  if (accent_) {
++    const SkColor on_accent = color_utils::PickContrastingColor(
++        dark_background_.value_or(background_.value_or(SK_ColorBLACK)),
++        foreground_.value_or(SK_ColorWHITE), *accent_);
++    colors_[ThemeProperties::COLOR_TAB_BACKGROUND_ACTIVE_FRAME_ACTIVE] =
++        *accent_;
++    colors_[ThemeProperties::COLOR_TAB_BACKGROUND_ACTIVE_FRAME_INACTIVE] =
++        *accent_;
++    colors_[ThemeProperties::COLOR_TAB_FOREGROUND_ACTIVE_FRAME_ACTIVE] =
++        on_accent;
++    colors_[ThemeProperties::COLOR_TAB_FOREGROUND_ACTIVE_FRAME_INACTIVE] =
++        on_accent;
++  }
+ }
+ 
+ OmarchyThemeSupplier::~OmarchyThemeSupplier() = default;
+@@ -159,6 +174,9 @@
+   if (lighter_background_) {
+     // The side panel search field matches the omnibox.
+     mixer[kColorSidePanelSearchFieldBackground] = {*lighter_background_};
++    // The permission chip in the omnibox derives from the active tab colours,
++    // which now carry the accent, so it keeps the omnibox colour instead.
++    mixer[kColorOmniboxChipBackground] = {*lighter_background_};
+   }
+   if (dark_background_) {
+     // Menus take the frame and toolbar colour they drop out of. The hovered
+@@ -193,6 +211,11 @@
+     // Inactive tab titles, including the vertical sidebar, read as bright text.
+     mixer[kColorTabForegroundInactiveFrameActive] = {*bright_foreground_};
+     mixer[kColorTabForegroundInactiveFrameInactive] = {*bright_foreground_};
++    // The permission chip's text and icon follow the omnibox text rather than
++    // the inverted active tab text.
++    mixer[kColorOmniboxChipForegroundLowVisibility] = {*bright_foreground_};
++    mixer[kColorOmniboxChipBlockedActivityIndicatorForeground] = {
++        *bright_foreground_};
+   }
+ }
+ 
+--- a/chrome/browser/omarchy/omarchy_theme_supplier_unittest.cc
++++ b/chrome/browser/omarchy/omarchy_theme_supplier_unittest.cc
+@@ -21,10 +21,68 @@
+   SkColor color = 0;
+   ASSERT_TRUE(supplier->GetColor(ThemeProperties::COLOR_FRAME_ACTIVE, &color));
+   EXPECT_EQ(color, SkColorSetRGB(0x16, 0x16, 0x22));
++  // The toolbar matches the frame rather than the page background.
+   ASSERT_TRUE(supplier->GetColor(ThemeProperties::COLOR_TOOLBAR, &color));
++  EXPECT_EQ(color, SkColorSetRGB(0x16, 0x16, 0x22));
++  ASSERT_TRUE(
++      supplier->GetColor(ThemeProperties::COLOR_NTP_BACKGROUND, &color));
+   EXPECT_EQ(color, SkColorSetRGB(0x1e, 0x1e, 0x2e));
+ }
+ 
++TEST(OmarchyThemeSupplierTest, ActiveTabTakesAccentWithInvertedText) {
++  ThemeColors theme;
++  theme.colors = {{"accent", 0x7aa2f7},
++                  {"dark_background", 0x1a1b26},
++                  {"foreground", 0xc0caf5},
++                  {"bright_foreground", 0xffffff}};
++
++  scoped_refptr<OmarchyThemeSupplier> supplier =
++      base::MakeRefCounted<OmarchyThemeSupplier>(theme);
++
++  SkColor color = 0;
++  ASSERT_TRUE(supplier->GetColor(
++      ThemeProperties::COLOR_TAB_BACKGROUND_ACTIVE_FRAME_ACTIVE, &color));
++  EXPECT_EQ(color, SkColorSetRGB(0x7a, 0xa2, 0xf7));
++  ASSERT_TRUE(supplier->GetColor(
++      ThemeProperties::COLOR_TAB_BACKGROUND_ACTIVE_FRAME_INACTIVE, &color));
++  EXPECT_EQ(color, SkColorSetRGB(0x7a, 0xa2, 0xf7));
++  // The frame colour contrasts more with this accent than the text colour
++  // does, so the active tab's title and icons are drawn in it.
++  ASSERT_TRUE(supplier->GetColor(
++      ThemeProperties::COLOR_TAB_FOREGROUND_ACTIVE_FRAME_ACTIVE, &color));
++  EXPECT_EQ(color, SkColorSetRGB(0x1a, 0x1b, 0x26));
++  ASSERT_TRUE(supplier->GetColor(
++      ThemeProperties::COLOR_TAB_FOREGROUND_ACTIVE_FRAME_INACTIVE, &color));
++  EXPECT_EQ(color, SkColorSetRGB(0x1a, 0x1b, 0x26));
++}
++
++TEST(OmarchyThemeSupplierTest, ActiveTabTextIsLightOnADarkAccent) {
++  ThemeColors theme;
++  theme.colors = {{"accent", 0x202020},
++                  {"dark_background", 0xeeeeee},
++                  {"foreground", 0x303030}};
++
++  scoped_refptr<OmarchyThemeSupplier> supplier =
++      base::MakeRefCounted<OmarchyThemeSupplier>(theme);
++
++  SkColor color = 0;
++  ASSERT_TRUE(supplier->GetColor(
++      ThemeProperties::COLOR_TAB_FOREGROUND_ACTIVE_FRAME_ACTIVE, &color));
++  EXPECT_EQ(color, SkColorSetRGB(0xee, 0xee, 0xee));
++}
++
++TEST(OmarchyThemeSupplierTest, ActiveTabKeepsDefaultsWithoutAccent) {
++  ThemeColors theme;
++  theme.colors = {{"dark_background", 0x1a1b26}, {"foreground", 0xc0caf5}};
++
++  scoped_refptr<OmarchyThemeSupplier> supplier =
++      base::MakeRefCounted<OmarchyThemeSupplier>(theme);
++
++  SkColor color = 0;
++  EXPECT_FALSE(supplier->GetColor(
++      ThemeProperties::COLOR_TAB_BACKGROUND_ACTIVE_FRAME_ACTIVE, &color));
++}
++
+ TEST(OmarchyThemeSupplierTest, MissingKeysFallBackToBrowserDefaults) {
+   ThemeColors theme;
+   theme.colors = {{"background", 0x1e1e2e}};
