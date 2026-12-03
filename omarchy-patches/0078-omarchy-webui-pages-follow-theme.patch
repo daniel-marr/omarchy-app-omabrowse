@@ -1,0 +1,175 @@
+--- a/chrome/browser/omarchy/omarchy_theme_supplier.h
++++ b/chrome/browser/omarchy/omarchy_theme_supplier.h
+@@ -29,6 +29,14 @@
+ // an opaque colour there would cover the control's text and icon.
+ SkColor HoverOverlayFor(SkColor base, SkColor target);
+ 
++// The colour for secondary text such as descriptions under a setting: midway
++// between |foreground| and |dark_foreground|, pushed towards |foreground| as
++// far as needed to read on |surface|. Without a dark foreground it is
++// |foreground| itself.
++SkColor SecondaryForegroundFor(SkColor foreground,
++                               std::optional<SkColor> dark_foreground,
++                               SkColor surface);
++
+ // Supplies Omarchy's palette to a profile's ThemeService in memory. Nothing is
+ // written to the profile's preferences, so no theme is left bound after the
+ // browser is removed.
+@@ -58,6 +66,7 @@
+   std::optional<SkColor> lighter_background_;
+   std::optional<SkColor> foreground_;
+   std::optional<SkColor> bright_foreground_;
++  std::optional<SkColor> dark_foreground_;
+ };
+ 
+ }  // namespace omarchy
+--- a/chrome/browser/omarchy/omarchy_theme_supplier.cc
++++ b/chrome/browser/omarchy/omarchy_theme_supplier.cc
+@@ -6,8 +6,10 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <initializer_list>
+ #include <cstddef>
+ #include <iterator>
++#include <optional>
+ 
+ #include "chrome/browser/themes/theme_properties.h"
+ #include "chrome/browser/ui/color/chrome_color_id.h"
+@@ -91,6 +93,22 @@
+                         overlay_ch[0], overlay_ch[1], overlay_ch[2]);
+ }
+ 
++SkColor SecondaryForegroundFor(SkColor foreground,
++                               std::optional<SkColor> dark_foreground,
++                               SkColor surface) {
++  if (!dark_foreground) {
++    return foreground;
++  }
++  const SkColor midway = color_utils::AlphaBlend(*dark_foreground, foreground,
++                                                 /*alpha=*/0.5f);
++  // Palettes keep dark_foreground for de-emphasised text such as comments,
++  // which can fall short of body text contrast, so the result is lifted until
++  // it reads on the card it sits on.
++  return color_utils::BlendForMinContrast(midway, surface, foreground,
++                                          /*contrast_ratio=*/4.5f)
++      .color;
++}
++
+ OmarchyThemeSupplier::OmarchyThemeSupplier(const ThemeColors& theme)
+     : CustomThemeSupplier(ThemeType::kOmarchy) {
+   for (const ColorMapping& mapping : kMappings) {
+@@ -127,6 +145,10 @@
+       it != theme.colors.end()) {
+     bright_foreground_ = to_sk(it->second);
+   }
++  if (auto it = theme.colors.find("dark_foreground");
++      it != theme.colors.end()) {
++    dark_foreground_ = to_sk(it->second);
++  }
+ 
+   // The active tab takes the accent, with its title, close button and alert
+   // icons inverted to whichever of the frame colour and the text colour reads
+@@ -265,6 +287,69 @@
+     mixer[kColorOmniboxChipBlockedActivityIndicatorForeground] = {
+         *bright_foreground_};
+   }
++
++  // Internal pages (Settings, History, Downloads, Extensions, Bookmarks, the
++  // password manager) take their colours from the Material "sys" tokens
++  // through chrome://theme/colors.css, so the palette is mapped onto those
++  // tokens with the same roles as the native UI: the page is the background,
++  // cards and dialogs are the toolbar and menu colour, raised fields and
++  // selected rows are the lighter background, and dividers are the dark
++  // foreground.
++  if (background_) {
++    mixer[ui::kColorSysSurface] = {*background_};
++  }
++  if (dark_background_) {
++    for (const ui::ColorId id : std::initializer_list<ui::ColorId>{
++             ui::kColorSysSurface1, ui::kColorSysSurface2,
++             ui::kColorSysSurface3, ui::kColorSysSurface4,
++             ui::kColorSysSurface5, ui::kColorSysSurfaceSection,
++             ui::kColorSysBase, ui::kColorSysInverseOnSurface,
++             kColorWebuiCardBackground, kColorWebuiDialogBackground,
++             kColorSettingsSectionBackground}) {
++      mixer[id] = {*dark_background_};
++    }
++  }
++  if (lighter_background_) {
++    for (const ui::ColorId id : std::initializer_list<ui::ColorId>{
++             ui::kColorSysBaseContainer, ui::kColorSysBaseContainerElevated,
++             ui::kColorSysBaseContainerOnSurface,
++             ui::kColorSysBaseTonalContainer, ui::kColorSysSurfaceVariant,
++             ui::kColorSysNeutralContainer, ui::kColorSysTonalContainer,
++             ui::kColorSysPrimaryContainer, ui::kColorSysSecondaryContainer,
++             ui::kColorToolbarSearchFieldBackground,
++             kColorSettingsInfoCardBackground,
++             kColorSettingsNavMenuItemBackground}) {
++      mixer[id] = {*lighter_background_};
++    }
++  }
++  if (foreground_) {
++    const SkColor secondary = SecondaryForegroundFor(
++        *foreground_, dark_foreground_,
++        dark_background_.value_or(background_.value_or(SK_ColorBLACK)));
++    mixer[ui::kColorSysOnSurfaceSubtle] = {secondary};
++    mixer[ui::kColorSysOnSurfaceSecondary] = {secondary};
++    mixer[ui::kColorSysOnSurfaceVariant] = {secondary};
++    mixer[ui::kColorSysOnSecondaryContainer] = {*foreground_};
++    mixer[ui::kColorSysInverseSurface] = {*foreground_};
++  }
++  if (dark_foreground_) {
++    mixer[ui::kColorSysOutline] = {*dark_foreground_};
++    mixer[ui::kColorSysNeutralOutline] = {*dark_foreground_};
++    mixer[ui::kColorSysDivider] = {*dark_foreground_};
++  }
++  if (accent_) {
++    for (const ui::ColorId id : std::initializer_list<ui::ColorId>{
++             ui::kColorSysOnTonalContainer, ui::kColorSysOnPrimaryContainer,
++             ui::kColorSysOnBaseTonalContainer, ui::kColorSysTonalOutline,
++             ui::kColorSysInversePrimary,
++             kColorSettingsNavMenuItemForegroundSelected}) {
++      mixer[id] = {*accent_};
++    }
++    // Text and icons drawn on the accent itself, such as a toggle's knob.
++    mixer[ui::kColorSysOnPrimary] = {color_utils::PickContrastingColor(
++        dark_background_.value_or(background_.value_or(SK_ColorBLACK)),
++        foreground_.value_or(SK_ColorWHITE), *accent_)};
++  }
+ }
+ 
+ bool OmarchyThemeSupplier::GetColor(int id, SkColor* color) const {
+--- a/chrome/browser/omarchy/omarchy_theme_supplier_unittest.cc
++++ b/chrome/browser/omarchy/omarchy_theme_supplier_unittest.cc
+@@ -5,6 +5,7 @@
+ #include "chrome/browser/omarchy/omarchy_theme_supplier.h"
+ 
+ #include <cstdlib>
++#include <optional>
+ 
+ #include "base/memory/scoped_refptr.h"
+ #include "chrome/browser/themes/theme_properties.h"
+@@ -132,6 +133,22 @@
+             HoverOverlayFor(SkColorSetRGB(1, 2, 3), SkColorSetRGB(1, 2, 3)));
+ }
+ 
++TEST(OmarchyThemeSupplierTest, SecondaryForegroundReadsOnTheCard) {
++  const SkColor foreground = SkColorSetRGB(0xa9, 0xb1, 0xd6);
++  const SkColor dark_foreground = SkColorSetRGB(0x56, 0x5f, 0x89);
++  const SkColor card = SkColorSetRGB(0x13, 0x14, 0x1c);
++  const SkColor secondary =
++      SecondaryForegroundFor(foreground, dark_foreground, card);
++  EXPECT_NE(secondary, foreground);
++  EXPECT_GE(color_utils::GetContrastRatio(secondary, card), 4.5f);
++}
++
++TEST(OmarchyThemeSupplierTest, SecondaryForegroundFallsBackToForeground) {
++  const SkColor foreground = SkColorSetRGB(0xa9, 0xb1, 0xd6);
++  EXPECT_EQ(foreground, SecondaryForegroundFor(foreground, std::nullopt,
++                                               SkColorSetRGB(0x13, 0x14, 0x1c)));
++}
++
+ TEST(OmarchyThemeSupplierTest, ReportsOwnThemeType) {
+   scoped_refptr<OmarchyThemeSupplier> supplier =
+       base::MakeRefCounted<OmarchyThemeSupplier>(ThemeColors{});
