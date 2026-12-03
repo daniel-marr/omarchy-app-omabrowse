@@ -1,0 +1,505 @@
+--- /dev/null
++++ b/chrome/browser/omarchy/omarchy_site_theme_tab_helper.h
+@@ -0,0 +1,65 @@
++// Copyright 2025 The OmaBrowse Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef CHROME_BROWSER_OMARCHY_OMARCHY_SITE_THEME_TAB_HELPER_H_
++#define CHROME_BROWSER_OMARCHY_OMARCHY_SITE_THEME_TAB_HELPER_H_
++
++#include "base/scoped_observation.h"
++#include "chrome/browser/omarchy/omarchy_theme.h"
++#include "content/public/browser/web_contents_observer.h"
++#include "content/public/browser/web_contents_user_data.h"
++
++namespace content {
++class NavigationHandle;
++class RenderFrameHost;
++class WebContents;
++}  // namespace content
++
++namespace omarchy {
++
++// Makes omarchy.org follow the desktop theme. While the tab shows that site,
++// the helper listens for theme switches and tells the page to change to the
++// matching site theme, the way the site's own theme picker does. It runs
++// nothing on any other site, never contacts the network, and does nothing
++// without an Omarchy theme or with the setting off.
++class OmarchySiteThemeTabHelper
++    : public content::WebContentsObserver,
++      public content::WebContentsUserData<OmarchySiteThemeTabHelper>,
++      public OmarchyTheme::Observer {
++ public:
++  OmarchySiteThemeTabHelper(const OmarchySiteThemeTabHelper&) = delete;
++  OmarchySiteThemeTabHelper& operator=(const OmarchySiteThemeTabHelper&) =
++      delete;
++  ~OmarchySiteThemeTabHelper() override;
++
++  // content::WebContentsObserver:
++  void DidFinishNavigation(
++      content::NavigationHandle* navigation_handle) override;
++  void DOMContentLoaded(content::RenderFrameHost* render_frame_host) override;
++
++  // OmarchyTheme::Observer:
++  void OnOmarchyThemeChanged() override;
++
++ private:
++  friend class content::WebContentsUserData<OmarchySiteThemeTabHelper>;
++  explicit OmarchySiteThemeTabHelper(content::WebContents* web_contents);
++
++  // True while the tab's committed page is on omarchy.org over HTTPS.
++  bool OnSite() const;
++  // True when the setting is on and an Omarchy theme is active.
++  bool Enabled() const;
++  // Sends the current theme name to the page. |animate| uses the site's wipe.
++  void Apply(bool animate);
++
++  // Only held while the tab is on the site, so other tabs cost nothing on a
++  // theme switch.
++  base::ScopedObservation<OmarchyTheme, OmarchyTheme::Observer> observation_{
++      this};
++
++  WEB_CONTENTS_USER_DATA_KEY_DECL();
++};
++
++}  // namespace omarchy
++
++#endif  // CHROME_BROWSER_OMARCHY_OMARCHY_SITE_THEME_TAB_HELPER_H_
+--- /dev/null
++++ b/chrome/browser/omarchy/omarchy_site_theme_tab_helper.cc
+@@ -0,0 +1,240 @@
++// Copyright 2025 The OmaBrowse Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "chrome/browser/omarchy/omarchy_site_theme_tab_helper.h"
++
++#include <string>
++
++#include "base/functional/callback_helpers.h"
++#include "base/strings/strcat.h"
++#include "base/strings/utf_string_conversions.h"
++#include "chrome/browser/profiles/profile.h"
++#include "chrome/common/chrome_isolated_world_ids.h"
++#include "chrome/common/pref_names.h"
++#include "components/prefs/pref_service.h"
++#include "content/public/browser/navigation_handle.h"
++#include "content/public/browser/render_frame_host.h"
++#include "content/public/browser/web_contents.h"
++#include "url/gurl.h"
++#include "url/url_constants.h"
++
++namespace omarchy {
++
++namespace {
++
++// Runs in an isolated world on omarchy.org. It applies a theme exactly the
++// way the site's own picker does (same localStorage key, data attribute,
++// custom event and view-transition wipe), so the rest of the site reacts as
++// if the user had clicked the picker. The DOM and localStorage are shared
++// with the page's own scripts, so no main-world access is needed. The site
++// draws its favicon in the theme's brand colour, which is close to the
++// browser's active-tab highlight, so the icon is redrawn in the page
++// background colour while the tab is in front. Defined once per document;
++// later calls only reach the apply() at the end.
++constexpr char kSiteThemeScript[] = R"js(
++(() => {
++  if (window.__omarchySiteTheme) return;
++  const STORAGE_KEY = "omarchy-site-theme";
++  const SITE_EVENT = "omarchy-theme";
++  const WIPE_CLASS = "theme-wipe-frosted";
++  // Themes the site knows. Anything else, such as a custom local theme, is
++  // ignored and the site keeps its current theme.
++  const SITE_THEMES = new Set([
++    "catppuccin", "catppuccin-latte", "ethereal", "everforest", "flexoki-light",
++    "gruvbox", "hackerman", "kanagawa", "last-horizon", "lumon", "lupine",
++    "matte-black", "miasma", "nord", "osaka-jade", "retro-82", "ristretto",
++    "rose-pine", "solitude", "tokyo-night", "vantablack", "white",
++  ]);
++  const html = document.documentElement;
++
++  let logoPath = null;
++  const loadLogoPath = () => logoPath ??= fetch("/brand/omarchy-logo.svg")
++    .then((r) => r.text())
++    .then((svg) => svg.match(/\sd="([^"]+)"/)?.[1] ?? null)
++    .catch(() => null);
++
++  let ourHref = "";
++  async function refreshFavicon() {
++    const d = await loadLogoPath();
++    const active = document.visibilityState === "visible";
++    const fill = getComputedStyle(html)
++      .getPropertyValue(active ? "--color-bg" : "--color-brand").trim();
++    if (!d || !fill || !document.head) return;
++    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1200">` +
++      `<path fill="${fill}" fill-rule="evenodd" clip-rule="evenodd" d="${d}"/></svg>`;
++    const href = `data:image/svg+xml,${encodeURIComponent(svg)}`;
++    const icons = [...document.head.querySelectorAll('link[rel~="icon"]')];
++    if (icons.length === 1 && icons[0].href === href) return;
++    ourHref = href;
++    const link = document.createElement("link");
++    link.rel = "icon";
++    link.type = "image/svg+xml";
++    link.setAttribute("data-theme-icon", "");
++    link.href = href;
++    icons.forEach((l) => l.remove());
++    document.head.appendChild(link);
++  }
++
++  let pending = false;
++  const scheduleFavicon = () => {
++    if (pending) return;
++    pending = true;
++    setTimeout(() => { pending = false; refreshFavicon(); }, 0);
++  };
++  const isForeignIcon = (n) =>
++    n.nodeType === 1 && n.matches('link[rel~="icon"]') && n.href !== ourHref;
++  const watchHead = () => {
++    new MutationObserver((muts) => {
++      if (muts.some((m) =>
++        (m.type === "attributes" && isForeignIcon(m.target)) ||
++        [...m.addedNodes].some(isForeignIcon))) scheduleFavicon();
++    }).observe(document.head, { childList: true, subtree: true,
++                                attributes: true,
++                                attributeFilter: ["href", "rel"] });
++    scheduleFavicon();
++  };
++  if (document.head) watchHead();
++  else document.addEventListener("DOMContentLoaded", watchHead, { once: true });
++  window.addEventListener("load", scheduleFavicon, { once: true });
++  document.addEventListener("visibilitychange", () => refreshFavicon());
++  new MutationObserver(scheduleFavicon)
++    .observe(html, { attributes: true, attributeFilter: ["data-theme"] });
++
++  function refreshThemeColor() {
++    const bg = getComputedStyle(html).getPropertyValue("--color-bg").trim();
++    if (!bg) return;
++    let meta = document.querySelector('meta[name="theme-color"]');
++    if (!meta) {
++      meta = document.createElement("meta");
++      meta.name = "theme-color";
++      document.head.appendChild(meta);
++    }
++    if (meta.content !== bg) meta.content = bg;
++  }
++
++  function setTheme(slug) {
++    html.classList.add("no-transitions");
++    html.dataset.theme = slug;
++    try { localStorage.setItem(STORAGE_KEY, slug); } catch {}
++    refreshFavicon();
++    refreshThemeColor();
++    window.dispatchEvent(new CustomEvent(SITE_EVENT, { detail: slug }));
++    requestAnimationFrame(() =>
++      requestAnimationFrame(() => html.classList.remove("no-transitions")));
++  }
++
++  function apply(slug, animate) {
++    if (!SITE_THEMES.has(slug) || html.dataset.theme === slug) return;
++    const reduced =
++      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
++    if (!animate || reduced ||
++        typeof document.startViewTransition !== "function") {
++      setTheme(slug);
++      return;
++    }
++    html.classList.add(WIPE_CLASS);
++    let t;
++    try { t = document.startViewTransition(() => setTheme(slug)); }
++    catch { setTheme(slug); }
++    const done = () => html.classList.remove(WIPE_CLASS);
++    t?.finished ? t.finished.then(done, done) : done();
++  }
++
++  window.__omarchySiteTheme = { apply };
++})();
++)js";
++
++// Theme names are lower-case words joined by hyphens. Anything else never
++// reaches the page.
++bool IsPlainSlug(const std::string& name) {
++  if (name.empty()) {
++    return false;
++  }
++  for (char c : name) {
++    const bool ok = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') ||
++                    c == '-';
++    if (!ok) {
++      return false;
++    }
++  }
++  return true;
++}
++
++}  // namespace
++
++OmarchySiteThemeTabHelper::OmarchySiteThemeTabHelper(
++    content::WebContents* web_contents)
++    : content::WebContentsObserver(web_contents),
++      content::WebContentsUserData<OmarchySiteThemeTabHelper>(*web_contents) {}
++
++OmarchySiteThemeTabHelper::~OmarchySiteThemeTabHelper() = default;
++
++bool OmarchySiteThemeTabHelper::OnSite() const {
++  const GURL& url = web_contents()->GetLastCommittedURL();
++  return url.SchemeIs(url::kHttpsScheme) && url.DomainIs("omarchy.org");
++}
++
++bool OmarchySiteThemeTabHelper::Enabled() const {
++  if (!OmarchyTheme::GetInstance()->has_theme()) {
++    return false;
++  }
++  Profile* profile =
++      Profile::FromBrowserContext(web_contents()->GetBrowserContext());
++  return profile->GetPrefs()->GetBoolean(prefs::kOmarchySiteThemeFollow);
++}
++
++void OmarchySiteThemeTabHelper::DidFinishNavigation(
++    content::NavigationHandle* navigation_handle) {
++  if (!navigation_handle->IsInPrimaryMainFrame() ||
++      !navigation_handle->HasCommitted()) {
++    return;
++  }
++  if (OnSite()) {
++    if (!observation_.IsObserving()) {
++      observation_.Observe(OmarchyTheme::GetInstance());
++    }
++  } else {
++    observation_.Reset();
++  }
++}
++
++void OmarchySiteThemeTabHelper::DOMContentLoaded(
++    content::RenderFrameHost* render_frame_host) {
++  if (!render_frame_host->IsInPrimaryMainFrame() || !OnSite()) {
++    return;
++  }
++  // First paint of the page: match the desktop right away, no wipe.
++  Apply(/*animate=*/false);
++}
++
++void OmarchySiteThemeTabHelper::OnOmarchyThemeChanged() {
++  if (!OnSite()) {
++    return;
++  }
++  Apply(/*animate=*/true);
++}
++
++void OmarchySiteThemeTabHelper::Apply(bool animate) {
++  if (!Enabled()) {
++    return;
++  }
++  const std::string& name = OmarchyTheme::GetInstance()->name();
++  if (!IsPlainSlug(name)) {
++    return;
++  }
++  content::RenderFrameHost* frame = web_contents()->GetPrimaryMainFrame();
++  if (!frame || !frame->IsRenderFrameLive()) {
++    return;
++  }
++  frame->ExecuteJavaScriptInIsolatedWorld(
++      base::UTF8ToUTF16(base::StrCat({kSiteThemeScript,
++                                      "\nwindow.__omarchySiteTheme.apply(\"",
++                                      name, "\", ", animate ? "true" : "false",
++                                      ");"})),
++      base::NullCallback(), ISOLATED_WORLD_ID_CHROME_INTERNAL);
++}
++
++WEB_CONTENTS_USER_DATA_KEY_IMPL(OmarchySiteThemeTabHelper);
++
++}  // namespace omarchy
+--- a/chrome/browser/omarchy/omarchy_theme.h
++++ b/chrome/browser/omarchy/omarchy_theme.h
+@@ -76,6 +76,9 @@
+ 
+   // True once a colours file has parsed. Until then Helium behaves like stock.
+   bool has_theme() const { return has_theme_; }
++  // Omarchy's name for the current theme, from theme.name, e.g. "tokyo-night".
++  // Empty until the file has been read.
++  const std::string& name() const { return name_; }
+   const ThemeColors& colors() const { return colors_; }
+   // Corner radius in px, always in [0, kMaxRadius]. 0 is Omarchy's default.
+   int radius() const { return radius_; }
+@@ -93,6 +96,7 @@
+   struct Loaded {
+     std::optional<ThemeColors> colors;
+     std::optional<int> radius;
++    std::optional<std::string> name;
+   };
+ 
+   static Loaded ReadFromDisk(Paths paths);
+@@ -103,6 +107,7 @@
+   bool has_theme_ = false;
+   ThemeColors colors_;
+   int radius_ = 0;
++  std::string name_;
+   bool force_rounded_ = false;
+   base::ObserverList<Observer> observers_;
+ 
+--- a/chrome/browser/omarchy/omarchy_theme.cc
++++ b/chrome/browser/omarchy/omarchy_theme.cc
+@@ -9,6 +9,7 @@
+ #include "base/base_paths.h"
+ #include "base/files/file_path_watcher.h"
+ #include "base/files/file_util.h"
++#include "base/strings/string_util.h"
+ #include "base/logging.h"
+ #include "base/no_destructor.h"
+ #include "base/path_service.h"
+@@ -188,6 +189,14 @@
+       loaded.radius = ParseRoundingLua(*theme);
+     }
+   }
++
++  // `omarchy theme set` writes the theme's name here, one line.
++  if (std::optional<std::string> name =
++          ReadOptional(paths.current_dir.Append("theme.name"))) {
++    std::string trimmed;
++    base::TrimWhitespaceASCII(*name, base::TRIM_ALL, &trimmed);
++    loaded.name = std::move(trimmed);
++  }
+   return loaded;
+ }
+ 
+@@ -220,6 +229,11 @@
+     changed = true;
+   }
+ 
++  if (loaded.name && *loaded.name != name_) {
++    name_ = std::move(*loaded.name);
++    changed = true;
++  }
++
+   if (changed) {
+     for (Observer& observer : observers_) {
+       observer.OnOmarchyThemeChanged();
+--- a/chrome/browser/omarchy/omarchy_theme_unittest.cc
++++ b/chrome/browser/omarchy/omarchy_theme_unittest.cc
+@@ -259,4 +259,24 @@
+ }
+ 
+ }  // namespace
++TEST_F(OmarchyThemeTest, ReadsThemeNameAndNotifiesWhenItChanges) {
++  Write(paths_.theme_dir.Append("colors.toml"),
++        "mode = \"dark\"\nbackground = \"#1e1e2e\"\n");
++  Write(paths_.current_dir.Append("theme.name"), "hackerman\n");
++
++  OmarchyTheme theme(paths_);
++  CountingObserver observer;
++  theme.AddObserver(&observer);
++  Reload(theme);
++  EXPECT_EQ(theme.name(), "hackerman");
++  const int after_first = observer.count();
++
++  // Same palette, new name: observers still hear about it.
++  Write(paths_.current_dir.Append("theme.name"), "nord\n");
++  Reload(theme);
++  EXPECT_EQ(theme.name(), "nord");
++  EXPECT_EQ(observer.count(), after_first + 1);
++  theme.RemoveObserver(&observer);
++}
++
+ }  // namespace omarchy
+--- a/chrome/browser/BUILD.gn
++++ b/chrome/browser/BUILD.gn
+@@ -870,6 +870,7 @@
+     "intranet_redirect_detector.cc",
+     "memory_details.cc",
+     "net_benchmarking.cc",
++    "omarchy/omarchy_site_theme_tab_helper.cc",
+     "omarchy/omarchy_theme.cc",
+     "omarchy/omarchy_theme_bridge.cc",
+     "omarchy/omarchy_theme_parse.cc",
+--- a/chrome/browser/ui/tab_helpers.cc
++++ b/chrome/browser/ui/tab_helpers.cc
+@@ -66,6 +66,7 @@
+ #include "chrome/browser/task_manager/web_contents_tags.h"
+ #include "chrome/browser/translate/chrome_translate_client.h"
+ #include "chrome/browser/trusted_vault/trusted_vault_encryption_keys_tab_helper.h"
++#include "chrome/browser/omarchy/omarchy_site_theme_tab_helper.h"
+ #include "chrome/browser/ui/autofill/autofill_client_provider.h"
+ #include "chrome/browser/ui/autofill/autofill_client_provider_factory.h"
+ #include "chrome/browser/ui/find_bar/find_bar_state.h"
+@@ -265,6 +266,8 @@
+   // may want to register as a ZoomObserver with it.
+   zoom::ZoomController::CreateForWebContents(web_contents);
+ 
++  omarchy::OmarchySiteThemeTabHelper::CreateForWebContents(web_contents);
++
+   // infobars::ContentInfoBarManager comes before common tab helpers since
+   // ChromeSubresourceFilterClient has it as a dependency.
+   infobars::ContentInfoBarManager::CreateForWebContents(web_contents);
+--- a/chrome/common/pref_names.h
++++ b/chrome/common/pref_names.h
+@@ -628,6 +628,11 @@
+ inline constexpr char kOmarchyForceRoundedCorners[] =
+     "omarchy.force_rounded_corners";
+ 
++// A boolean pref set to true to make omarchy.org follow the desktop theme:
++// pages on that site switch to the matching site theme when it changes.
++// Ignored without an Omarchy theme.
++inline constexpr char kOmarchySiteThemeFollow[] = "omarchy.site_theme_follow";
++
+ // A boolean pref set to true if browser frame surfaces should use native system
+ // materials instead of opaque fills.
+ inline constexpr char kHeliumNativeFrameMaterials[] =
+--- a/chrome/browser/ui/browser_ui_prefs.cc
++++ b/chrome/browser/ui/browser_ui_prefs.cc
+@@ -136,6 +136,7 @@
+ 
+   registry->RegisterBooleanPref(prefs::kHeliumRoundedFrame, true);
+   registry->RegisterBooleanPref(prefs::kOmarchyForceRoundedCorners, false);
++  registry->RegisterBooleanPref(prefs::kOmarchySiteThemeFollow, true);
+ 
+   registry->RegisterBooleanPref(prefs::kHeliumNativeFrameMaterials, false);
+ 
+--- a/chrome/browser/extensions/api/settings_private/prefs_util.cc
++++ b/chrome/browser/extensions/api/settings_private/prefs_util.cc
+@@ -328,6 +328,8 @@
+       settings_api::PrefType::kBoolean;
+   (*s_allowlist)[::prefs::kOmarchyForceRoundedCorners] =
+       settings_api::PrefType::kBoolean;
++  (*s_allowlist)[::prefs::kOmarchySiteThemeFollow] =
++      settings_api::PrefType::kBoolean;
+ 
+   (*s_allowlist)[::prefs::kShowHomeButton] = settings_api::PrefType::kBoolean;
+   (*s_allowlist)[contextual_search::kDriveConsentState] =
+--- a/chrome/app/settings_strings.grdp
++++ b/chrome/app/settings_strings.grdp
+@@ -381,6 +381,9 @@
+     <message name="IDS_SETTINGS_ALLOW_SPLIT_VIEW_DRAG_AND_DROP" desc="Label for the checkbox which enables or disables drag and drop for split view.">
+       Allow split view drag-and-drop on left or right edge of window
+     </message>
++    <message name="IDS_SETTINGS_OMARCHY_SITE_THEME_FOLLOW" desc="Label for the toggle which makes omarchy.org follow the Omarchy desktop theme.">
++      Make omarchy.org follow the desktop theme
++    </message>
+     <message name="IDS_SETTINGS_ALLOW_SPLIT_VIEW_DRAG_AND_DROP_HORIZONTAL" desc="Label for the checkbox which enables or disables drag and drop for split view when top/bottom splits is enabled.">
+       Allow split view drag-and-drop on left, right, or bottom edge of window
+     </message>
+--- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
++++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+@@ -648,6 +648,7 @@
+        IDS_SETTINGS_VERTICAL_TABS_EXPAND_ON_HOVER},
+       {"allowSplitViewDragAndDrop",
+        IDS_SETTINGS_ALLOW_SPLIT_VIEW_DRAG_AND_DROP},
++      {"omarchySiteThemeFollow", IDS_SETTINGS_OMARCHY_SITE_THEME_FOLLOW},
+       {"allowSplitViewDragAndDropHorizontal",
+        IDS_SETTINGS_ALLOW_SPLIT_VIEW_DRAG_AND_DROP_HORIZONTAL},
+       {"showTabGroupsInBookmarksBar",
+--- a/chrome/browser/resources/settings/appearance_page/appearance_behavior_page.html
++++ b/chrome/browser/resources/settings/appearance_page/appearance_behavior_page.html
+@@ -36,4 +36,13 @@
+       label="$i18n{allowSplitViewDragAndDrop}">
+   </settings-toggle-button>
+ 
++  <!-- Shown only with an Omarchy theme: chrome://theme/colors.css sets the
++       variable then. -->
++  <div id="omarchySiteThemeRow" style="display: var(--omarchy-theme-row, none)">
++    <settings-toggle-button class="hr" id="omarchySiteThemeFollow"
++        pref-key="omarchy.site_theme_follow"
++        label="$i18n{omarchySiteThemeFollow}">
++    </settings-toggle-button>
++  </div>
++
+ </settings-section>
