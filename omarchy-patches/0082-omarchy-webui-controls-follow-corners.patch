@@ -1,0 +1,116 @@
+--- a/ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar_search_field.css
++++ b/ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar_search_field.css
+@@ -170,7 +170,8 @@
+   padding: 0 6px;
+   position: relative;
+   width: var(--cr-toolbar-field-width, 680px);
+-  --cr-toolbar-search-field-border-radius: 6px;
++  --cr-toolbar-search-field-border-radius:
++      calc(6px * var(--omarchy-corner-on, 1));
+ }
+ 
+ @media (prefers-color-scheme: dark) {
+--- a/ui/webui/resources/cr_elements/cr_button/cr_button.css
++++ b/ui/webui/resources/cr_elements/cr_button/cr_button.css
+@@ -40,7 +40,7 @@
+   user-select: none;
+   -webkit-tap-highlight-color: transparent;
+   border: var(--cr-button-border, 1px solid var(--cr-button-border-color));
+-  border-radius: 8px;
++  border-radius: calc(8px * var(--omarchy-corner-on, 1));
+   background: var(--cr-button-background-color);
+   color: var(--cr-button-text-color);
+   font-weight: 500;
+@@ -93,7 +93,7 @@
+ }
+ 
+ :host(.floating-button) {
+-  border-radius: 8px;
++  border-radius: calc(8px * var(--omarchy-corner-on, 1));
+   height: 40px;
+   transition: box-shadow 80ms linear;
+ }
+--- a/ui/webui/resources/cr_elements/md_select_lit.css
++++ b/ui/webui/resources/cr_elements/md_select_lit.css
+@@ -23,7 +23,7 @@
+   background-size: var(--md-arrow-width);
+   border: solid 1px var(--color-combobox-container-outline,
+       var(--cr-fallback-color-neutral-outline));
+-  border-radius: 8px;
++  border-radius: calc(8px * var(--omarchy-corner-on, 1));
+   box-sizing: border-box;
+   color: var(--md-select-text-color);
+   cursor: pointer;
+--- a/ui/webui/resources/cr_elements/cr_input/cr_input_style_lit.css
++++ b/ui/webui/resources/cr_elements/cr_input/cr_input_style_lit.css
+@@ -14,7 +14,8 @@
+   --cr-input-border-bottom: 1px solid
+       var(--color-textfield-filled-underline,
+           var(--cr-fallback-color-outline));
+-  --cr-input-border-radius: 8px 8px 0 0;
++  --cr-input-border-radius: calc(8px * var(--omarchy-corner-on, 1))
++      calc(8px * var(--omarchy-corner-on, 1)) 0 0;
+   --cr-input-color: var(--cr-primary-text-color);
+   --cr-input-error-color: var(--color-textfield-filled-error,
+       var(--cr-fallback-color-error));
+@@ -38,7 +39,8 @@
+ }
+ 
+ :host([readonly]) {
+-  --cr-input-border-radius: 8px 8px;
++  --cr-input-border-radius: calc(8px * var(--omarchy-corner-on, 1))
++      calc(8px * var(--omarchy-corner-on, 1));
+ }
+ 
+ #label {
+@@ -195,7 +197,7 @@
+   --cr-input-border: 1px solid var(--color-side-panel-textfield-border,
+       var(--cr-fallback-color-neutral-outline));
+   --cr-input-border-bottom: none;
+-  --cr-input-border-radius: 8px;
++  --cr-input-border-radius: calc(8px * var(--omarchy-corner-on, 1));
+   --cr-input-padding-bottom: 9px;
+   --cr-input-padding-end: 9px;
+   --cr-input-padding-start: 9px;
+--- a/ui/webui/resources/cr_elements/cr_nav_menu_item_style_lit.css
++++ b/ui/webui/resources/cr_elements/cr_nav_menu_item_style_lit.css
+@@ -25,7 +25,7 @@
+   /* Sizes icons for cr-icons. */
+   --cr-icon-ripple-size: 20px;
+   align-items: center;
+-  border-radius: 8px;
++  border-radius: calc(8px * var(--omarchy-corner-on, 1));
+   box-sizing: border-box;
+   color: var(--cr-nav-menu-item-color);
+   display: flex;
+@@ -64,8 +64,8 @@
+   .cr-nav-menu-item:focus{
+     outline: solid 2px var(--cr-focus-outline-color);
+     outline-offset: -2px;
+-    border-start-start-radius: 10px;
+-    border-end-start-radius: 10px;
++    border-start-start-radius: calc(10px * var(--omarchy-corner-on, 1));
++    border-end-start-radius: calc(10px * var(--omarchy-corner-on, 1));
+   }
+ }
+ 
+--- a/chrome/browser/resources/settings/appearance_page/appearance_layout_page.css
++++ b/chrome/browser/resources/settings/appearance_page/appearance_layout_page.css
+@@ -38,14 +38,14 @@
+ 
+ .browser-layout-preview {
+   --preview-bar-height: 8px;
+-  --preview-radius: 3px;
++  --preview-radius: calc(3px * var(--omarchy-corner-on, 1));
+   --preview-spacing: 2px;
+   aspect-ratio: 16 / 10;
+   background-color: var(--omarchy-surface-card,
+       var(--cr-fallback-color-neutral-container));
+   border: var(--cr-separator-line);
+-  border-radius: calc(var(--preview-radius) + var(--preview-spacing) +
+-                      var(--cr-separator-height));
++  border-radius: calc((3px + var(--preview-spacing) +
++                       var(--cr-separator-height)) * var(--omarchy-corner-on, 1));
+   box-sizing: border-box;
+   display: grid;
+   gap: var(--preview-spacing);
