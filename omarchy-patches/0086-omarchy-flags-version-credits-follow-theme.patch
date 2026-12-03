@@ -1,0 +1,755 @@
+--- a/components/webui/flags/resources/flags.html
++++ b/components/webui/flags/resources/flags.html
+@@ -10,6 +10,8 @@
+   <link rel="stylesheet" href="chrome://resources/css/text_defaults_md.css">
+ </if>
+ <title>$i18n{title}</title>
++<!-- Omarchy theme variables; empty without a theme. -->
++<link rel="stylesheet" href="chrome://theme/colors.css?sets=ui,chrome">
+ 
+ <if expr="is_ios">
+   <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1, maximum-scale=1">
+--- a/components/webui/flags/resources/app.css
++++ b/components/webui/flags/resources/app.css
+@@ -5,23 +5,428 @@
+ /* #css_wrapper_metadata_start
+  * #type=style-lit
+  * #import=chrome://resources/cr_elements/cr_shared_vars.css.js
++ * #scheme=relative
+  * #css_wrapper_metadata_end */
+ 
+ :host {
+-  background: white;
+   color: var(--primary-color);
++  display: flex;
++  flex-direction: column;
++  font-size: 0.8125rem;
+   height: 100%;
+ 
+-  --primary-color: var(--google-grey-900);
++  --ease-in-out: cubic-bezier(0.4, 0.0, 0.2, 1);
++  --shadow-color: rgba(0, 0, 0, 0.1);
++
++  --helium-blue: #3450d1;
++
++  --google-blue-300-rgb: 174, 201, 255; /* #aec9ff */
++  --google-blue-300: rgb(var(--google-blue-300-rgb));
++  --google-blue-400-rgb: 144, 177, 255; /* #90b1ff */
++  --google-blue-400: rgb(var(--google-blue-400-rgb));
++  --google-blue-500-rgb: 114, 150, 255; /* #7296ff */
++  --google-blue-500: rgb(var(--google-blue-500-rgb));
++  --google-blue-600-rgb: 85, 120, 244; /* #5578f4 */
++  --google-blue-600: rgb(var(--google-blue-600-rgb));
++  --google-blue-700-rgb: 58, 88, 218; /* #3a58da */
++  --google-blue-700: rgb(var(--google-blue-700-rgb));
++
++  --google-grey-100: rgb(241, 243, 244);
++  --google-grey-200-rgb: 232, 234, 237;
++  --google-grey-200: rgb(var(--google-grey-200-rgb));
++  --google-grey-300: rgb(218, 220, 224);
++  --google-grey-500: rgb(154, 160, 166);
++  --google-grey-700: rgb(95, 99, 104);
++  --google-grey-900-rgb: 32, 33, 36;
++  --google-grey-900: rgb(var(--google-grey-900-rgb));
++  /* --google-grey-900 + 4% white blended together. */
++  --google-grey-900-white-4-percent: #292a2d;
++  --google-red-300: rgb(242, 139, 130);
++  --google-red-700: rgb(197, 34, 31);
++
++  /* The --omarchy-* variables come from chrome://theme/colors.css under an
++     Omarchy theme and are absent otherwise, so the fallbacks are stock. */
++  --interactive-color: var(--omarchy-accent, var(--google-blue-600));
++  --primary-color: var(--omarchy-foreground, var(--google-grey-900));
++  --secondary-color: var(--omarchy-secondary, var(--google-grey-700));
++  --warning-color: var(--google-red-700);
++
++  --focus-shadow-color: var(--omarchy-accent, var(--helium-blue));
++  --input-background: var(--omarchy-surface-raised, var(--google-grey-100));
++  --link-color: var(--omarchy-accent, var(--google-blue-700));
++  --separator-color: var(--omarchy-outline, rgba(0, 0, 0, .06));
++  --toolbar-color: var(--omarchy-surface-page, white);
++
++  background: var(--omarchy-surface-page, white);
+ }
+ 
+ @media (prefers-color-scheme: dark) {
+   :host {
+-    background: var(--google-grey-900);
+-    --primary-color: var(--google-grey-200);
++    --interactive-color: var(--omarchy-accent, var(--google-blue-300));
++    --primary-color: var(--omarchy-foreground, var(--google-grey-200));
++    --secondary-color: var(--omarchy-secondary, var(--google-grey-500));
++    --warning-color: var(--google-red-300);
++
++    --focus-shadow-color: var(--omarchy-accent, var(--google-blue-400));
++    --input-background: var(--omarchy-surface-raised, rgba(0, 0, 0, .3));
++    --link-color: var(--omarchy-accent, var(--google-blue-300));
++    --separator-color: var(--omarchy-outline, rgba(255, 255, 255, .1));
++    --toolbar-color: var(--omarchy-surface-page,
++        var(--google-grey-900-white-4-percent));
++
++    background: var(--omarchy-surface-page, var(--google-grey-900));
++  }
++}
++
++a {
++  color: var(--link-color);
++  font-size: .8125rem;
++}
++
++h1 {
++  color: var(--primary-color);
++  font-size: 1.4625rem;
++  font-weight: 400;
++  margin-top: 0;
++  padding: 0;
++}
++
++button {
++  cursor: pointer;
++  font-weight: 500;
++}
++
++#body-container {
++  flex: 1;
++  /* Force the vertical scrollbar to always be displayed, to avoid UI jumps.
++  */
++  overflow-y: scroll;
++}
++
++#flagsTemplate {
++  --side-padding: 20px;
++  /* Under an Omarchy theme the column is a card, laid out like a Settings
++     card. The variables are absent otherwise, so stock is unchanged. */
++  background: var(--omarchy-surface-card, transparent);
++  border-radius: var(--omarchy-card-radius, 0);
++  box-sizing: border-box;
++  padding: 1rem var(--side-padding) 8px;
++  margin: var(--omarchy-card-gap, 0) auto var(--omarchy-page-end-padding, 0);
++  max-width: calc(700px + 2 * var(--side-padding));
++  width: 100%;
++}
++
++:focus-visible {
++  outline: var(--focus-shadow-color) 2px solid;
++  outline-offset: 2px;
++}
++
++@media (forced-colors: active) {
++  :focus-visible {
++    /* Outline is needed for Windows HCM. Color of outline does not matter; it
++      * is overridden by the OS. */
++    box-shadow: none;
++    outline: 2px solid transparent;
++  }
++}
++
++#flags-app-container {
++  display: flex;
++  flex-direction: column;
++  height: 100%;
++}
++
++@media (prefers-color-scheme: dark) {
++  #flagsTemplate {
++    background: var(--omarchy-surface-card, rgba(255, 255, 255, .04));
++  }
++}
++
++.flex {
++  align-self: center;
++  flex: 1 1 auto;
++}
++
++.flex-container {
++  display: flex;
++  padding: 8px 1em;
++}
++
++#flagsTemplate>.flex-container:first-child {
++  padding: 0;
++}
++
++#header {
++  background: var(--toolbar-color);
++  box-shadow: 0 2px 2px 0 var(--shadow-color);
++  box-sizing: border-box;
++}
++
++@media (prefers-color-scheme: dark) {
++  #header {
++    border-bottom: 1px solid var(--omarchy-surface-page, var(--separator-color));
++  }
++}
++
++#header .flex-container {
++  box-sizing: border-box;
++  margin: 0 auto;
++  max-width: calc(700px + 2rem);
++}
++
++#header .flex-container .flex:first-child {
++  text-align: left;
++  /* csschecker-disable-line left-right */
++}
++
++#header .flex-container .flex:last-child {
++  text-align: right;
++  flex: unset;
++  /* csschecker-disable-line left-right */
++}
++
++[hidden] {
++  display: none !important;
++}
++
++.search-container {
++  margin-inline-end: 8px;
++  position: relative;
++}
++
++#search {
++  background: var(--input-background)
++      url(chrome://resources/images/icon_search.svg) no-repeat 8px 50%;
++  border: 1px solid transparent;
++  border-radius: 8px;
++  box-sizing: border-box;
++  color: inherit;
++  font-size: 14px;
++  padding: 9px 38px;
++  width: 100%;
++}
++
++#search::placeholder {
++  color: var(--omarchy-secondary, rgba(var(--google-grey-900-rgb), .71));
++}
++
++@media (prefers-color-scheme: dark) {
++  #search {
++    background-image: url(chrome://resources/images/dark/icon_search.svg);
++  }
++
++  #search::placeholder {
++    color: var(--omarchy-secondary, rgba(var(--google-grey-200-rgb), .51));
++  }
++}
++
++.clear-search {
++  border: 0;
++  border-radius: 50%;
++  display: none;
++  height: 24px;
++  opacity: 0.75;
++  padding: 0;
++  position: absolute;
++  right: 8px;
++  top: calc(50% - 12px);
++  width: 24px;
++}
++
++.clear-search:focus,
++.clear-search:hover {
++  opacity: 1;
++}
++
++:host([searching]) .clear-search {
++  display: inline-block;
++}
++
++.clear-search-icon {
++  background: var(--secondary-color);
++  border: 0;
++  mask-image: url(chrome://resources/images/icon_cancel_old.svg);
++  mask-position: center;
++  mask-repeat: no-repeat;
++  mask-size: 20px;
++  height: 100%;
++  width: 100%;
++}
++
++:host-context([webui-rounded-icons]) .clear-search-icon {
++  mask-image: url(chrome://resources/images/icon_cancel.svg);
++}
++
++@media (forced-colors: active) {
++  .clear-search-icon {
++    background-color: ButtonText;
++  }
++}
++
++:host([searching]) .blurb-container,
++:host([searching]) #promos {
++  display: none;
++}
++
++.blurb-container {
++  color: var(--primary-color);
++  font-size: .875rem;
++  line-height: 1.4;
++  margin-bottom: 1rem;
++}
++
++.blurb-warning {
++  color: var(--warning-color);
++  text-transform: uppercase;
++}
++
++.screen-reader-only {
++  clip: rect(0, 0, 0, 0);
++  display: inline-block;
++  position: fixed;
++}
++
++#promos {
++  color: var(--secondary-color);
++  font-size: .875rem;
++}
++
++cr-tabs {
++  --cr-tabs-focus-outline: 2px solid var(--focus-shadow-color);
++  border-bottom: 1px solid var(--cr-separator-color);
++}
++
++.tab-content {
++  display: none;
++  line-height: 25px;
++  /* Bottom padding should be greater than evaluated height of needs-restart
++  */
++  padding-bottom: 100px;
++  position: relative;
++}
++
++.tab-content[selected] {
++  display: block;
++}
++
++/* Restart tray. */
++#needs-restart {
++  background: var(--toolbar-color);
++  bottom: 0;
++  box-shadow: 0 -2px 2px 0 var(--shadow-color);
++  box-sizing: border-box;
++  left: 0;
++  opacity: 0;
++  padding: 16px;
++  position: fixed;
++  transform: translateY(300px);
++  transition: all 225ms var(--ease-in-out);
++  width: 100%;
++  z-index: 10;
++}
++
++#needs-restart .flex:last-child {
++  text-align: right;
++  /* csschecker-disable-line left-right */
++}
++
++#needs-restart[show] {
++  opacity: 1;
++  transform: translate(0);
++}
++
++.no-match {
++  margin-top: 75px;
++}
++
++.restart-notice {
++  font-size: .9375rem;
++  line-height: 1.4;
++}
++
++#version {
++  color: var(--secondary-color);
++  text-align: right;
++  /* csschecker-disable-line left-right */
++}
++
++<if expr="is_chromeos">
++#os-flags-link-container {
++  background-image: url(chrome://resources/images/os_flags_app_icon.svg);
++}
++</if>
++
++@media (max-width: 360px) {
++  #experiment-reset-all {
++    text-align: center;
++  }
++
++  #flagsTemplate>.flex-container {
++    flex-direction: column;
++  }
++
++  #version {
++    text-align: initial;
++  }
++
++  #search {
++    padding: 8px 36px;
+   }
+ }
+ 
+-span.bold {
+-  font-weight: 700;
++@media (max-width: 480px) {
++  #flagsTemplate>.flex-container:first-child:not(.version) {
++    flex-direction: column;
++    text-align: left;
++    /* csschecker-disable-line left-right */
++  }
++
++  #flagsTemplate>.flex-container:first-child .flex {
++    width: 100%;
++  }
++
++  #needs-restart {
++    padding: 8px 12px;
++  }
++
++  .restart-notice {
++    font-size: .8125rem;
++    padding: 4px;
++  }
++
++  :host([searching]) flags-experiment::part(body) {
++    overflow: visible;
++    white-space: normal;
++  }
++}
++
++@media (max-width: 732px) {
++  #version,
++  .blurb-warning {
++    display: block;
++    margin-bottom: 1rem;
++  }
++}
++
++@media (max-height: 400px) {
++  #header {
++    position: relative;
++  }
++
++  #flagsTemplate {
++    padding-top: 1.5rem;
++  }
++}
++
++.actions-container cr-icon-button {
++  margin-inline-start: 8px;
++}
++
++cr-toast {
++  /* Ensure toasts appear above the #needs-restart tray (z-index: 10). */
++  z-index: 11;
++}
++
++.dropdown-item:hover {
++  background-color: var(--cr-hover-background-color);
+ }
+--- a/components/webui/flags/resources/experiment.css
++++ b/components/webui/flags/resources/experiment.css
+@@ -26,11 +26,22 @@
+ }
+ 
+ .experiment {
++  /* Rows read like Settings rows under an Omarchy theme: a divider between
++     them and a hover tint. Both variables are absent without a theme. */
++  border-bottom: var(--omarchy-divider, none);
+   color: var(--secondary-color);
+   line-height: 1.45;
+   width: 100%;
+ }
+ 
++:host(:last-of-type) .experiment {
++  border-bottom: none;
++}
++
++.experiment:hover {
++  background: var(--omarchy-hover, transparent);
++}
++
+ .experiment .flex-container {
+   display: flex;
+   gap: 8px;
+@@ -100,7 +111,7 @@
+ }
+ 
+ select {
+-  background: white;
++  background: var(--omarchy-surface-raised, white);
+   border: 1px solid var(--link-color);
+   color: var(--link-color);
+   font-size: .8125rem;
+@@ -124,6 +135,11 @@
+   }
+ }
+ 
++select:hover {
++  background-image: linear-gradient(var(--omarchy-hover, transparent),
++                                    var(--omarchy-hover, transparent));
++}
++
+ textarea,
+ input {
+   background: var(--input-background);
+@@ -145,17 +161,17 @@
+ 
+ :host(:not([is-default_])) select {
+   background: var(--link-color);
+-  color: white;
++  color: var(--omarchy-surface-page, white);
+ }
+ 
+ :host(:not([is-default_])) option {
+-  background: white;
++  background: var(--omarchy-surface-raised, white);
+   color: var(--link-color);
+ }
+ 
+ @media (prefers-color-scheme: dark) {
+   :host(:not([is-default_])) select {
+-    color: var(--google-grey-900);
++    color: var(--omarchy-surface-page, var(--google-grey-900));
+   }
+ 
+   :host(:not([is-default_])) option {
+--- a/chrome/browser/ui/webui/flags/flags_ui.cc
++++ b/chrome/browser/ui/webui/flags/flags_ui.cc
+@@ -19,6 +19,7 @@
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/ui/ui_features.h"
+ #include "chrome/browser/ui/webui/flags/flags_ui_handler.h"
++#include "chrome/browser/ui/webui/theme_source.h"
+ #include "chrome/common/pref_names.h"
+ #include "components/grit/components_scaled_resources.h"
+ #include "components/grit/flags_ui_resources.h"
+@@ -31,6 +32,7 @@
+ #include "components/webui/flags/flags_ui_constants.h"
+ #include "components/webui/flags/flags_ui_pref_names.h"
+ #include "components/webui/flags/pref_service_flags_storage.h"
++#include "content/public/browser/url_data_source.h"
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/browser/web_ui.h"
+ #include "content/public/browser/web_ui_data_source.h"
+@@ -210,6 +212,9 @@
+   // Set up the about:flags source.
+   content::WebUIDataSource* source = CreateAndAddFlagsUIHTMLSource(profile);
+   AddStrings(source);
++
++  // The page links chrome://theme/colors.css for the Omarchy theme variables.
++  content::URLDataSource::Add(profile, std::make_unique<ThemeSource>(profile));
+ }
+ 
+ FlagsUI::~FlagsUI() = default;
+--- a/components/webui/version/resources/about_version.html
++++ b/components/webui/version/resources/about_version.html
+@@ -18,6 +18,8 @@
+ <if expr="is_android or is_ios">
+     <meta name="viewport" content="width=device-width">
+ </if>
++    <!-- Omarchy theme variables; empty without a theme. -->
++    <link rel="stylesheet" href="chrome://theme/colors.css?sets=ui,chrome">
+     <link rel="stylesheet" href="chrome://version/about_version.css">
+ <if expr="is_android or is_ios">
+     <link rel="stylesheet" href="about_version_mobile.css">
+--- a/components/webui/version/resources/about_version.css
++++ b/components/webui/version/resources/about_version.css
+@@ -7,19 +7,25 @@
+   --google-grey-200: rgb(var(--google-grey-200-rgb));
+   --google-grey-900-rgb: 32, 33, 36;
+   --google-grey-900: rgb(var(--google-grey-900-rgb));
+-  --primary-color: var(--google-grey-900);
+-  --active-background-color: rgba(var(--google-grey-900-rgb), .16);
+-  --hover-background-color: rgba(var(--google-grey-900-rgb), .1);
+-  --background-color: white;
++  /* The --omarchy-* variables come from chrome://theme/colors.css under an
++     Omarchy theme and are absent otherwise, so the fallbacks are stock. */
++  --primary-color: var(--omarchy-foreground, var(--google-grey-900));
++  --active-background-color: var(--omarchy-surface-card,
++      rgba(var(--google-grey-900-rgb), .16));
++  --hover-background-color: var(--omarchy-surface-raised,
++      rgba(var(--google-grey-900-rgb), .1));
++  --background-color: var(--omarchy-surface-page, white);
+   background: var(--background-color);
+ }
+ 
+ @media (prefers-color-scheme: dark) {
+   html {
+-    --primary-color: var(--google-grey-200);
+-    --active-background-color: rgba(var(--google-grey-200-rgb), .16);
+-    --hover-background-color: rgba(var(--google-grey-200-rgb), .1);
+-    --background-color: var(--google-grey-900);
++    --primary-color: var(--omarchy-foreground, var(--google-grey-200));
++    --active-background-color: var(--omarchy-surface-card,
++        rgba(var(--google-grey-200-rgb), .16));
++    --hover-background-color: var(--omarchy-surface-raised,
++        rgba(var(--google-grey-200-rgb), .1));
++    --background-color: var(--omarchy-surface-page, var(--google-grey-900));
+     background: var(--background-color);
+   }
+ }
+--- a/components/webui/about/resources/about_credits.tmpl
++++ b/components/webui/about/resources/about_credits.tmpl
+@@ -6,6 +6,8 @@
+ <meta name="color-scheme" content="light dark">
+ <title>Credits</title>
+ <link rel="stylesheet" href="chrome://resources/css/text_defaults.css">
++<!-- Omarchy theme variables; empty without a theme. -->
++<link rel="stylesheet" href="chrome://theme/colors.css?sets=ui,chrome">
+ <link rel="stylesheet" href="chrome://credits/credits.css">
+ </head>
+ <body>
+--- a/components/webui/about/resources/about_credits.css
++++ b/components/webui/about/resources/about_credits.css
+@@ -10,22 +10,24 @@
+   --google-grey-800: rgb(60, 64, 67);
+   --google-grey-900: rgb(32, 33, 36);
+ 
+-  --interactive-color: var(--google-blue-700);
+-  --primary-color: var(--google-grey-900);
++  /* The --omarchy-* variables come from chrome://theme/colors.css under an
++     Omarchy theme and are absent otherwise, so the fallbacks are stock. */
++  --interactive-color: var(--omarchy-accent, var(--google-blue-700));
++  --primary-color: var(--omarchy-foreground, var(--google-grey-900));
+ 
+-  --product-background: var(--google-blue-50);
++  --product-background: var(--omarchy-surface-card, var(--google-blue-50));
+ 
+-  background: white;
++  background: var(--omarchy-surface-page, white);
+ }
+ 
+ @media (prefers-color-scheme: dark) {
+   html {
+-    --interactive-color: var(--google-blue-300);
+-    --primary-color: var(--google-grey-200);
++    --interactive-color: var(--omarchy-accent, var(--google-blue-300));
++    --primary-color: var(--omarchy-foreground, var(--google-grey-200));
+ 
+-    --product-background: var(--google-grey-800);
++    --product-background: var(--omarchy-surface-card, var(--google-grey-800));
+ 
+-    background: var(--google-grey-900);
++    background: var(--omarchy-surface-page, var(--google-grey-900));
+   }
+ }
+ 
+--- a/components/webui/chrome_urls/resources/chrome_urls.html
++++ b/components/webui/chrome_urls/resources/chrome_urls.html
+@@ -12,6 +12,8 @@
+   <link rel="stylesheet" href="chrome://resources/css/text_defaults.css">
+ </if>
+     <title>Chrome URLs</title>
++    <!-- Omarchy theme variables; empty without a theme. -->
++    <link rel="stylesheet" href="chrome://theme/colors.css?sets=ui,chrome">
+ <if expr="is_ios">
+     <script src="chrome://resources/js/ios/mojo_api.js"></script>
+ </if>
+--- a/components/webui/chrome_urls/resources/app.css
++++ b/components/webui/chrome_urls/resources/app.css
+@@ -8,17 +8,19 @@
+  * #css_wrapper_metadata_end */
+ 
+ :host {
+-  background: white;
++  /* The --omarchy-* variables come from chrome://theme/colors.css under an
++     Omarchy theme and are absent otherwise, so the fallbacks are stock. */
++  background: var(--omarchy-surface-page, white);
+   color: var(--primary-color);
+   height: 100%;
+ 
+-  --primary-color: var(--google-grey-900);
++  --primary-color: var(--omarchy-foreground, var(--google-grey-900));
+ }
+ 
+ @media (prefers-color-scheme: dark) {
+   :host {
+-    background: var(--google-grey-900);
+-    --primary-color: var(--google-grey-200);
++    background: var(--omarchy-surface-page, var(--google-grey-900));
++    --primary-color: var(--omarchy-foreground, var(--google-grey-200));
+   }
+ }
+ 
+--- a/chrome/browser/ui/webui/chrome_urls/chrome_urls_ui.cc
++++ b/chrome/browser/ui/webui/chrome_urls/chrome_urls_ui.cc
+@@ -4,11 +4,15 @@
+ 
+ #include "chrome/browser/ui/webui/chrome_urls/chrome_urls_ui.h"
+ 
++#include <memory>
++
+ #include "base/feature_list.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/ui/webui/chrome_urls/chrome_urls_handler.h"
++#include "chrome/browser/ui/webui/theme_source.h"
+ #include "components/grit/chrome_urls_resources.h"
+ #include "components/grit/chrome_urls_resources_map.h"
++#include "content/public/browser/url_data_source.h"
+ #include "content/public/browser/web_contents.h"
+ #include "content/public/browser/web_ui_data_source.h"
+ #include "content/public/common/url_constants.h"
+@@ -35,6 +39,9 @@
+       page_factory_receiver_(this),
+       profile_(Profile::FromWebUI(web_ui)) {
+   CreateAndAddChromeUrlsUIHtmlSource(profile_);
++  // The page links chrome://theme/colors.css for the Omarchy theme variables.
++  content::URLDataSource::Add(profile_,
++                              std::make_unique<ThemeSource>(profile_));
+ }
+ 
+ WEB_UI_CONTROLLER_TYPE_IMPL(ChromeUrlsUI)
+--- a/chrome/browser/ui/webui/theme_source.cc
++++ b/chrome/browser/ui/webui/theme_source.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/omarchy/omarchy_theme.h"
++#include "chrome/browser/omarchy/omarchy_theme_supplier.h"
+ #include "chrome/browser/ui/webui/theme_source.h"
+ 
+ #include <algorithm>
+@@ -527,6 +528,43 @@
+     // card stops short of the window edge instead of sitting flush on it.
+     base::StrAppend(&css_string, {"--omarchy-page-end-padding:56px;"
+                                   "--omarchy-active-view-position:static;"});
++    // Pages that lay themselves out like Settings read these: the gap above
++    // a card and its corner radius, the divider between rows, the hover
++    // tint, and a secondary text colour that still reads on a card.
++    base::StrAppend(
++        &css_string,
++        {"--omarchy-card-gap:24px;--omarchy-card-radius:",
++         omarchy::OmarchyTheme::GetInstance()->corners_squared() ? "0" : "8px",
++         ";--omarchy-hover:var(--color-sys-state-hover);"});
++    const auto hex = [](SkColor color) {
++      return base::StringPrintf("#%06x", color & 0xffffff);
++    };
++    const auto dark_foreground = colors.find("dark_foreground");
++    if (dark_foreground != colors.end()) {
++      base::StrAppend(&css_string, {"--omarchy-divider:1px solid ",
++                                    hex(dark_foreground->second), ";"});
++    }
++    if (const auto foreground = colors.find("foreground");
++        foreground != colors.end()) {
++      // The palette stores plain RGB; the blend needs opaque colours.
++      const auto opaque = [](uint32_t rgb) { return SkColorSetA(rgb, 0xff); };
++      std::optional<SkColor> dark_fg;
++      if (dark_foreground != colors.end()) {
++        dark_fg = opaque(dark_foreground->second);
++      }
++      SkColor surface = SK_ColorBLACK;
++      for (const char* key : {"dark_background", "background"}) {
++        if (auto it = colors.find(key); it != colors.end()) {
++          surface = opaque(it->second);
++          break;
++        }
++      }
++      base::StrAppend(&css_string,
++                      {"--omarchy-secondary:",
++                       hex(omarchy::SecondaryForegroundFor(
++                           opaque(foreground->second), dark_fg, surface)),
++                       ";"});
++    }
+   }
+ 
+   css_string.push_back('}');
