@@ -1,0 +1,176 @@
+--- a/chrome/browser/ui/webui/theme_source.cc
++++ b/chrome/browser/ui/webui/theme_source.cc
+@@ -7,6 +7,7 @@
+ 
+ #include <algorithm>
+ #include <string_view>
++#include <utility>
+ 
+ #include "base/functional/bind.h"
+ #include "base/logging.h"
+@@ -14,6 +15,7 @@
+ #include "base/metrics/histogram_functions.h"
+ #include "base/strings/strcat.h"
+ #include "base/strings/string_number_conversions.h"
++#include "base/strings/stringprintf.h"
+ #include "base/strings/string_split.h"
+ #include "base/strings/string_util.h"
+ #include "base/strings/stringprintf.h"
+@@ -499,6 +501,29 @@
+     base::StrAppend(&css_string,
+                     {"--omarchy-theme-row:block;--omarchy-stock-row:none;"});
+   }
++  // Pages that style themselves with fixed colours, such as the layout
++  // previews in Settings and the profile picker, read the palette from these.
++  // They are only defined with a theme, so without one those pages fall back
++  // to their stock colours.
++  if (omarchy::OmarchyTheme::GetInstance()->has_theme()) {
++    const auto& colors = omarchy::OmarchyTheme::GetInstance()->colors().colors;
++    static constexpr std::pair<const char*, const char*> kVars[] = {
++        {"background", "--omarchy-surface-page"},
++        {"dark_background", "--omarchy-surface-card"},
++        {"lighter_background", "--omarchy-surface-raised"},
++        {"dark_foreground", "--omarchy-outline"},
++        {"foreground", "--omarchy-foreground"},
++        {"accent", "--omarchy-accent"},
++    };
++    for (const auto& [key, var] : kVars) {
++      if (auto it = colors.find(key); it != colors.end()) {
++        base::StrAppend(&css_string,
++                        {var, ":",
++                         base::StringPrintf("#%06x", it->second & 0xffffff),
++                         ";"});
++      }
++    }
++  }
+ 
+   css_string.push_back('}');
+   return css_string;
+@@ -522,8 +547,10 @@
+ #else
+   const auto* theme_service =
+       ThemeServiceFactory::GetForProfile(profile_->GetOriginalProfile());
+-  bool is_grayscale = theme_service->GetIsGrayscale();
+-  bool is_baseline = theme_service->GetIsBaseline();
++  // The profile picker runs on the system profile, which has no theme
++  // service; it takes the baseline colours.
++  bool is_grayscale = theme_service && theme_service->GetIsGrayscale();
++  bool is_baseline = !theme_service || theme_service->GetIsBaseline();
+ #endif
+ 
+   std::optional<std::string> css_content =
+--- a/chrome/browser/resources/settings/appearance_page/appearance_layout_page.css
++++ b/chrome/browser/resources/settings/appearance_page/appearance_layout_page.css
+@@ -41,7 +41,8 @@
+   --preview-radius: 3px;
+   --preview-spacing: 2px;
+   aspect-ratio: 16 / 10;
+-  background-color: var(--cr-fallback-color-neutral-container);
++  background-color: var(--omarchy-surface-card,
++      var(--cr-fallback-color-neutral-container));
+   border: var(--cr-separator-line);
+   border-radius: calc(var(--preview-radius) + var(--preview-spacing) +
+                       var(--cr-separator-height));
+@@ -93,7 +94,8 @@
+ 
+ .preview-tabs div,
+ .preview-toolbar {
+-  background-color: var(--cr-fallback-color-neutral-outline);
++  background-color: var(--omarchy-surface-raised,
++      var(--cr-fallback-color-neutral-outline));
+ }
+ 
+ .preview-tabs div {
+@@ -110,7 +112,8 @@
+ }
+ 
+ .preview-content {
+-  background-color: var(--cr-fallback-color-surface);
++  background-color: var(--omarchy-surface-page,
++      var(--cr-fallback-color-surface));
+   grid-area: content;
+ }
+ 
+--- a/chrome/browser/resources/signin/profile_picker/profile_picker.html
++++ b/chrome/browser/resources/signin/profile_picker/profile_picker.html
+@@ -5,6 +5,7 @@
+     <meta charset="utf-8">
+     <meta name="color-scheme" content="light dark">
+     <link rel="stylesheet" href="chrome://resources/css/md_colors.css">
++    $i18nRaw{omarchyColorsCssLink}
+     <link rel="stylesheet" href="chrome://resources/css/text_defaults_md.css">
+     <title>$i18n{mainViewTitle}</title>
+   </head>
+@@ -18,7 +19,8 @@
+ 
+       @media (prefers-color-scheme: dark) {
+         html {
+-          --md-background-color: rgba(41, 42, 45, 1);
++          --md-background-color:
++              var(--omarchy-surface-page, rgba(41, 42, 45, 1));
+           background: var(--md-background-color);
+         }
+       }
+--- a/chrome/browser/ui/webui/signin/profile_picker_ui.cc
++++ b/chrome/browser/ui/webui/signin/profile_picker_ui.cc
+@@ -8,6 +8,7 @@
+ #include "base/feature_list.h"
+ #include "base/strings/stringprintf.h"
+ #include "base/strings/utf_string_conversions.h"
++#include "chrome/browser/omarchy/omarchy_theme.h"
+ #include "build/buildflag.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/enterprise/browser_management/management_identity.h"
+@@ -195,6 +196,16 @@
+ 
+   html_source->AddString("managedDeviceDisclaimer",
+                          GetManagedDeviceDisclaimer());
++
++  // With an Omarchy theme the picker loads the generated colour stylesheet so
++  // its page, cards and text follow the palette. Without one it keeps the
++  // stock stylesheets only.
++  html_source->AddString(
++      "omarchyColorsCssLink",
++      omarchy::OmarchyTheme::GetInstance()->has_theme()
++          ? "<link rel=\"stylesheet\" "
++            "href=\"chrome://theme/colors.css?sets=ui,chrome\">"
++          : "");
+ }
+ 
+ void AddFlags(content::WebUIDataSource* html_source,
+--- a/chrome/browser/resources/signin/profile_picker/profile_picker_main_view.css
++++ b/chrome/browser/resources/signin/profile_picker/profile_picker_main_view.css
+@@ -164,16 +164,18 @@
+ 
+ @media (prefers-color-scheme: dark) {
+   :host {
+-    --profile-item-background: var(--google-grey-900);
++    --profile-item-background:
++        var(--omarchy-surface-card, var(--google-grey-900));
+   }
+ 
+   :host([is-refreshed-ui_]) {
+-    --profile-item-background: var(--cr-fallback-color-surface5);
++    --profile-item-background:
++        var(--omarchy-surface-card, var(--cr-fallback-color-surface5));
+   }
+ 
+   .profile-item,
+   #addProfile.profile-item {
+-    border-color: var(--google-grey-700);
++    border-color: var(--omarchy-outline, var(--google-grey-700));
+   }
+ 
+   cr-icon[icon='profiles:add-custom'] {
+--- a/chrome/browser/resources/signin/profile_picker/profile_picker_shared.css
++++ b/chrome/browser/resources/signin/profile_picker/profile_picker_shared.css
+@@ -113,7 +113,8 @@
+ @media (prefers-color-scheme: dark) {
+   :host {
+     --scrollbar-background: var(--google-grey-800);
+-    --profile-card-hover-color: var(--google-grey-800);
++    --profile-card-hover-color:
++        var(--omarchy-surface-raised, var(--google-grey-800));
+   }
+ 
+   .footer.division-line {
