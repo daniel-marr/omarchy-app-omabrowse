@@ -1,0 +1,45 @@
+--- a/chrome/browser/helium_flag_choices.h
++++ b/chrome/browser/helium_flag_choices.h
+@@ -32,23 +32,23 @@
+ constexpr const char kMiddleClickAutoscrollCommandLine[] =
+     "middle-click-autoscroll";
+ 
+-constexpr const char kHeliumNoiseCommandLine[] = "helium-noise";
+-constexpr const char kHeliumNoiseCanvasCommandLine[] = "helium-noise-canvas";
+-constexpr const char kHeliumNoiseAudioCommandLine[] = "helium-noise-audio";
++constexpr const char kHeliumNoiseCommandLine[] = "omabrowse-noise";
++constexpr const char kHeliumNoiseCanvasCommandLine[] = "omabrowse-noise-canvas";
++constexpr const char kHeliumNoiseAudioCommandLine[] = "omabrowse-noise-audio";
+ constexpr const char kHeliumNoiseCpuCoresCommandLine[] =
+-    "helium-noise-hw-concurrency";
++    "omabrowse-noise-hw-concurrency";
+ 
+ constexpr const char kDisableEchCommandLine[] = "disable-ech";
+ constexpr const char kHeliumSplitClientHelloCommandLine[] =
+-    "helium-split-clienthello";
++    "omabrowse-split-clienthello";
+ 
+ constexpr const char kHeliumNativeFrameMaterialsCommandLine[] =
+-    "helium-native-frame-materials";
++    "omabrowse-native-frame-materials";
+ constexpr const char kHeliumHidePageActionsCommandLine[] =
+-    "helium-hide-page-actions";
++    "omabrowse-hide-page-actions";
+ 
+ constexpr const char kMiddleClickPasteEnabledCommandLine[] =
+-    "helium-middle-click-paste-enabled";
++    "omabrowse-middle-click-paste-enabled";
+ }  // namespace helium
+ 
+ #endif /* CHROME_BROWSER_HELIUM_FLAG_CHOICES_H_ */
+--- a/chrome/browser/channel_selection.h
++++ b/chrome/browser/channel_selection.h
+@@ -8,7 +8,7 @@
+ #include <string>
+ namespace helium {
+ 
+-constexpr const char kChannelCommandLine[] = "helium-update-channel";
++constexpr const char kChannelCommandLine[] = "omabrowse-update-channel";
+ 
+ constexpr const char kChannelStable[] = "stable";
+ constexpr const char kChannelBeta[] = "beta";
