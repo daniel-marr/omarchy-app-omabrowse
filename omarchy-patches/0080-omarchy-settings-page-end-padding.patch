@@ -1,0 +1,33 @@
+--- a/chrome/browser/ui/webui/theme_source.cc
++++ b/chrome/browser/ui/webui/theme_source.cc
+@@ -523,6 +523,10 @@
+                          ";"});
+       }
+     }
++    // Settings pads the end of its scrolling content with this, so the last
++    // card stops short of the window edge instead of sitting flush on it.
++    base::StrAppend(&css_string, {"--omarchy-page-end-padding:56px;"
++                                  "--omarchy-active-view-position:static;"});
+   }
+ 
+   css_string.push_back('}');
+--- a/chrome/browser/resources/settings/settings_main/settings_main.html
++++ b/chrome/browser/resources/settings/settings_main/settings_main.html
+@@ -26,8 +26,17 @@
+ 
+   cr-view-manager {
+     display: block;
++    /* Set by chrome://theme/colors.css under an Omarchy theme, so the last
++       card stops short of the window edge instead of sitting flush on it. */
++    padding-bottom: var(--omarchy-page-end-padding, 0);
+     position: relative;
+   }
++  cr-view-manager [slot=view].active {
++    /* Also set by colors.css under an Omarchy theme. A static view gives the
++       manager its content height, so the padding above lands after the last
++       card instead of inside the stretched viewport. */
++    position: var(--omarchy-active-view-position, absolute);
++  }
+ 
+   cr-view-manager [hidden-by-search] {
+     display: none;
