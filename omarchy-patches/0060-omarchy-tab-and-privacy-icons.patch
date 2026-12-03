@@ -126,7 +126,7 @@
              hidden="[[!pageVisibility_.privacy]]"
              class="cr-nav-menu-item">
 -          <cr-icon icon="settings:security"></cr-icon>
-+          <cr-icon icon="settings:chrome-product"></cr-icon>
++          <cr-icon icon="cr:chrome-product"></cr-icon>
            <span class="menu-label">$i18n{privacyPageTitle}</span>
            <cr-ripple></cr-ripple>
          </a>
