@@ -1,0 +1,285 @@
+--- a/chrome/browser/resources/components/components.css
++++ b/chrome/browser/resources/components/components.css
+@@ -2,13 +2,17 @@
+  * Use of this source code is governed by a BSD-style license that can be
+  * found in the LICENSE file. */
+ 
++/* The --omarchy-* variables come from chrome://theme/colors.css under an
++   Omarchy theme. Their fallbacks are the stock colours. */
+ body {
++  background-color: var(--omarchy-surface-page, white);
++  color: var(--omarchy-foreground, black);
+   margin: 10px;
+   min-width: 47em;
+ }
+ 
+ a {
+-  color: blue;
++  color: var(--omarchy-accent, blue);
+   font-size: 103%;
+ }
+ 
+@@ -53,8 +57,8 @@
+ }
+ 
+ .section-header {
+-  background: rgb(235, 239, 249);
+-  border-top: 1px solid rgb(181, 199, 222);
++  background: var(--omarchy-surface-card, rgb(235, 239, 249));
++  border-top: 1px solid var(--omarchy-outline, rgb(181, 199, 222));
+   font-size: 99%;
+   padding-bottom: 2px;
+   padding-inline-start: 5px;
+@@ -123,8 +127,8 @@
+ }
+ 
+ .tmi-mode {
+-  background: rgb(244, 246, 252);
+-  border-bottom: 1px solid rgb(237, 239, 245);
++  background: var(--omarchy-surface-raised, rgb(244, 246, 252));
++  border-bottom: 1px solid var(--omarchy-outline, rgb(237, 239, 245));
+   font-size: 89%;
+   padding-bottom: 0.8em;
+   padding-inline-start: 10px;
+@@ -133,8 +137,8 @@
+ }
+ 
+ .component-disabled {
+-  background-color: #f0f0f0;
+-  color: #a0a0a0;
++  background-color: var(--omarchy-surface-card, #f0f0f0);
++  color: var(--omarchy-outline, #a0a0a0);
+ }
+ 
+ .component > tr > td {
+@@ -154,7 +158,7 @@
+ }
+ 
+ .component {
+-  border-bottom: 1px solid #cdcdcd;
++  border-bottom: 1px solid var(--omarchy-outline, #cdcdcd);
+ }
+ 
+ .critical {
+@@ -208,7 +212,7 @@
+ 
+ /* Separate the header from the contents in each MIME Types table. */
+ .plugin-details .mime-types .header td {
+-  border-bottom: 1px solid black;
++  border-bottom: 1px solid var(--omarchy-outline, black);
+   padding-bottom: 0.1em;
+ }
+ 
+@@ -229,9 +233,12 @@
+ }
+ 
+ button {
++  background-color: var(--omarchy-surface-raised, buttonface);
++  border-color: var(--omarchy-outline, buttonborder);
++  color: var(--omarchy-foreground, buttontext);
+   font-size: 104%;
+ }
+ 
+ button[disabled] {
+-  color: #999;
++  color: var(--omarchy-outline, #999);
+ }
+--- a/chrome/browser/resources/components/components.html
++++ b/chrome/browser/resources/components/components.html
+@@ -4,6 +4,7 @@
+ <meta charset="utf-8">
+ <title>$i18n{componentsTitle}</title>
+ <link rel="stylesheet" href="chrome://resources/css/text_defaults.css">
++<link rel="stylesheet" href="chrome://theme/colors.css?sets=ui,chrome">
+ <link rel="stylesheet" href="components.css">
+ 
+ </head>
+--- a/components/crash/core/browser/resources/crashes.css
++++ b/components/crash/core/browser/resources/crashes.css
+@@ -2,10 +2,37 @@
+  * Use of this source code is governed by a BSD-style license that can be
+  * found in the LICENSE file. */
+ 
++/* The --omarchy-* variables come from chrome://theme/colors.css under an
++   Omarchy theme. Their fallbacks are the stock colours, including the
++   widgets.css button gradient, which goes flat with a theme. */
+ body {
++  background-color: var(--omarchy-surface-page, white);
++  color: var(--omarchy-foreground, black);
+   margin: 20px;
+ }
+ 
++a {
++  color: var(--omarchy-accent, -webkit-link);
++}
++
++button:not(.custom-appearance) {
++  background-image: linear-gradient(
++      var(--omarchy-surface-raised, #ededed),
++      var(--omarchy-surface-raised, #ededed) 38%,
++      var(--omarchy-surface-raised, #dedede));
++  border-color: var(--omarchy-outline, rgba(0, 0, 0, 0.25));
++  color: var(--omarchy-foreground, #444);
++}
++
++button:enabled:hover:not(.custom-appearance) {
++  background-image: linear-gradient(
++      var(--omarchy-surface-card, #f0f0f0),
++      var(--omarchy-surface-card, #f0f0f0) 38%,
++      var(--omarchy-surface-card, #e0e0e0));
++  border-color: var(--omarchy-outline, rgba(0, 0, 0, 0.3));
++  color: var(--omarchy-foreground, black);
++}
++
+ h1 {
+   background-image: url(./sadtab.svg);
+   background-position: left;
+@@ -23,8 +50,8 @@
+ }
+ 
+ #countBanner {
+-  background-color: rgb(235, 239, 250);
+-  border: 1px solid #bbb;
++  background-color: var(--omarchy-surface-card, rgb(235, 239, 250));
++  border: 1px solid var(--omarchy-outline, #bbb);
+   border-radius: 2px;
+   display: flex;
+   font-size: 100%;
+@@ -44,7 +71,7 @@
+ }
+ 
+ #crashList a:visited {
+-  color: #666;
++  color: var(--omarchy-foreground, #666);
+ }
+ 
+ .crash-row {
+@@ -52,7 +79,7 @@
+ }
+ 
+ .crash-row:not(:last-child) {
+-  border-bottom: 1px solid #bbb;
++  border-bottom: 1px solid var(--omarchy-outline, #bbb);
+ }
+ 
+ #crashList .crash-row .dev-detail {
+@@ -77,5 +104,5 @@
+ }
+ 
+ .not-uploaded {
+-  color: #a0a0a0;
++  color: var(--omarchy-outline, #a0a0a0);
+ }
+--- a/components/crash/core/browser/resources/crashes.html
++++ b/components/crash/core/browser/resources/crashes.html
+@@ -14,6 +14,7 @@
+   <title>$i18n{crashesTitle}</title>
+   <link rel="stylesheet" href="chrome://resources/css/text_defaults.css">
+   <link rel="stylesheet" href="chrome://resources/css/widgets.css">
++  <link rel="stylesheet" href="chrome://theme/colors.css?sets=ui,chrome">
+   <link rel="stylesheet" href="crashes.css">
+   <script type="module" src="crashes.js"></script>
+ </head>
+--- a/components/policy/resources/webui/policy.html
++++ b/components/policy/resources/webui/policy.html
+@@ -8,6 +8,7 @@
+ <link rel="stylesheet" href="./policy.css">
+ <link rel="stylesheet" href="./policy_shared_vars.css">
+ <link rel="stylesheet" href="chrome://resources/css/text_defaults_md.css">
++<link rel="stylesheet" href="chrome://theme/colors.css?sets=ui,chrome">
+ 
+ <if expr="is_ios">
+     <!-- TODO: crbug.com/41173939 - Remove this once injected by web. -->
+--- a/components/policy/resources/webui/policy_shared_vars.css
++++ b/components/policy/resources/webui/policy_shared_vars.css
+@@ -5,6 +5,8 @@
+  /* The google colors are taken from cr_shared_vars.css
+   * This is done because that file is only available on polymer pages. */
+ 
++/* The --omarchy-* variables come from chrome://theme/colors.css under an
++   Omarchy theme. Their fallbacks are the stock colours. */
+ html {
+   --google-blue-300: rgb(138, 180, 248); /* #8ab4f8 */
+   --google-blue-700: rgb(25, 103, 210); /* #1967d2 */
+@@ -22,25 +24,25 @@
+   --google-grey-900-white-4-percent: #292a2d;
+ 
+   --action-row-button-active-brightness: 92%;
+-  --action-row-button-background: var(--google-grey-100);
+-  --action-row-button-border: rgb(128, 134, 139);
++  --action-row-button-background: var(--omarchy-surface-raised, var(--google-grey-100));
++  --action-row-button-border: var(--omarchy-outline, rgb(128, 134, 139));
+   --action-row-button-color: var(--link-color);
+   --action-row-button-hover-brightness: 96%;
+-  --element-hover: rgb(242, 242, 242);
++  --element-hover: var(--omarchy-surface-raised, rgb(242, 242, 242));
+   --element-border-radius: 15px;
+-  --text-color: black;
++  --text-color: var(--omarchy-foreground, black);
+   --header-shadow-color: rgba(0, 0, 0, .4);
+-  --link-color: var(--google-blue-700);
++  --link-color: var(--omarchy-accent, var(--google-blue-700));
+   --logs-highlight: rgb(201, 222, 255);
+-  --page-background: white;
+-  --search-field-caret-color: var(--google-blue-700);
+-  --search-field-container-background: var(--google-grey-100);
+-  --search-field-icon-background: var(--google-grey-700);
+-  --search-field-input-text-color: rgb(32, 33, 36);
+-  --status-box-background: var(--google-grey-100);
+-  --table-border: rgba(0, 0, 0, .06);
+-  --table-header: rgb(240, 240, 240);
+-  --table-row-expanded-background: var(--google-grey-50);
++  --page-background: var(--omarchy-surface-page, white);
++  --search-field-caret-color: var(--omarchy-accent, var(--google-blue-700));
++  --search-field-container-background: var(--omarchy-surface-raised, var(--google-grey-100));
++  --search-field-icon-background: var(--omarchy-foreground, var(--google-grey-700));
++  --search-field-input-text-color: var(--omarchy-foreground, rgb(32, 33, 36));
++  --status-box-background: var(--omarchy-surface-card, var(--google-grey-100));
++  --table-border: var(--omarchy-outline, rgba(0, 0, 0, .06));
++  --table-header: var(--omarchy-surface-card, rgb(240, 240, 240));
++  --table-row-expanded-background: var(--omarchy-surface-card, var(--google-grey-50));
+   --toast-background: var(--google-grey-900-white-4-percent);
+   --toast-border: rgba(80, 80, 80, 0.6);
+   --toast-text-color: var(--google-grey-200);
+@@ -56,26 +58,25 @@
+ @media (prefers-color-scheme: dark) {
+   html {
+     --action-row-button-active-brightness: 85%;
+-    --action-row-button-background: var(--google-blue-300);
+-    --action-row-button-border: var(--google-blue-300);
+-    --action-row-button-color: var(--google-grey-900);
++    --action-row-button-background: var(--omarchy-surface-raised, var(--google-blue-300));
++    --action-row-button-border: var(--omarchy-outline, var(--google-blue-300));
++    --action-row-button-color: var(--omarchy-foreground, var(--google-grey-900));
+     --action-row-button-hover-brightness: 90%;
+-    --element-hover: var(--google-grey-900-white-4-percent);
+-    --text-color: var(--google-grey-200);
++    --element-hover: var(--omarchy-surface-raised, var(--google-grey-900-white-4-percent));
++    --text-color: var(--omarchy-foreground, var(--google-grey-200));
+     --header-shadow-color:  rgba(0,0,0,.4);
+-    --link-color: var(--google-blue-300);
++    --link-color: var(--omarchy-accent, var(--google-blue-300));
+     --logs-highlight: rgb(27, 60, 126);
+-    --page-background: var(--google-grey-900);
+-    --search-field-caret-color: var(--google-blue-300);
+-    --search-field-container-background: var(
+-        --google-grey-900-white-4-percent
+-    );
+-    --search-field-icon-background: var(--google-grey-500);
++    --page-background: var(--omarchy-surface-page, var(--google-grey-900));
++    --search-field-caret-color: var(--omarchy-accent, var(--google-blue-300));
++    --search-field-container-background: var(--omarchy-surface-raised,
++        var(--google-grey-900-white-4-percent));
++    --search-field-icon-background: var(--omarchy-foreground, var(--google-grey-500));
+     --search-field-input-text-color: var(--text-color);
+-    --status-box-background: var(--google-grey-900-white-4-percent);
+-    --table-border: rgba(80, 80, 80, 0.6);
+-    --table-header: var(--google-grey-900-white-4-percent);
+-    --table-row-expanded-background: var(--google-grey-800);
++    --status-box-background: var(--omarchy-surface-card, var(--google-grey-900-white-4-percent));
++    --table-border: var(--omarchy-outline, rgba(80, 80, 80, 0.6));
++    --table-header: var(--omarchy-surface-card, var(--google-grey-900-white-4-percent));
++    --table-row-expanded-background: var(--omarchy-surface-card, var(--google-grey-800));
+     --toast-background: var(--google-grey-100);
+     --toast-border: rgba(0, 0, 0, .06);
+     --toast-text-color: black;
