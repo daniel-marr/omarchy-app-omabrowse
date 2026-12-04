@@ -1,6 +1,6 @@
 --- /dev/null
 +++ b/chrome/browser/omarchy/omarchy_site_theme_tab_helper.h
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,73 @@
 +// Copyright 2025 The OmaBrowse Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -21,11 +21,18 @@
 +
 +namespace omarchy {
 +
-+// Makes omarchy.org follow the desktop theme. While the tab shows that site,
-+// the helper listens for theme switches and tells the page to change to the
-+// matching site theme, the way the site's own theme picker does. It runs
-+// nothing on any other site, never contacts the network, and does nothing
-+// without an Omarchy theme or with the setting off.
++// A site that follows the desktop theme: its host, matched with subdomains,
++// and the path of the single-path SVG logo its favicon is redrawn from.
++struct SiteThemeSite {
++  const char* host;
++  const char* logo_path;
++};
++
++// Makes omarchy.org and omabrowse.com follow the desktop theme. While the tab
++// shows one of those sites, the helper listens for theme switches and tells
++// the page to change to the matching site theme, the way omarchy.org's own
++// theme picker does. It runs nothing on any other site, never contacts the
++// network, and does nothing without an Omarchy theme or with the setting off.
 +class OmarchySiteThemeTabHelper
 +    : public content::WebContentsObserver,
 +      public content::WebContentsUserData<OmarchySiteThemeTabHelper>,
@@ -48,7 +55,8 @@
 +  friend class content::WebContentsUserData<OmarchySiteThemeTabHelper>;
 +  explicit OmarchySiteThemeTabHelper(content::WebContents* web_contents);
 +
-+  // True while the tab's committed page is on omarchy.org over HTTPS.
++  // The site the tab's committed page is on over HTTPS, or null elsewhere.
++  const SiteThemeSite* CurrentSite() const;
 +  bool OnSite() const;
 +  // True when the setting is on and an Omarchy theme is active.
 +  bool Enabled() const;
@@ -68,7 +76,7 @@
 +#endif  // CHROME_BROWSER_OMARCHY_OMARCHY_SITE_THEME_TAB_HELPER_H_
 --- /dev/null
 +++ b/chrome/browser/omarchy/omarchy_site_theme_tab_helper.cc
-@@ -0,0 +1,240 @@
+@@ -0,0 +1,265 @@
 +// Copyright 2025 The OmaBrowse Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -94,18 +102,29 @@
 +
 +namespace {
 +
-+// Runs in an isolated world on omarchy.org. It applies a theme exactly the
-+// way the site's own picker does (same localStorage key, data attribute,
-+// custom event and view-transition wipe), so the rest of the site reacts as
-+// if the user had clicked the picker. The DOM and localStorage are shared
-+// with the page's own scripts, so no main-world access is needed. The site
-+// draws its favicon in the theme's brand colour, which is close to the
-+// browser's active-tab highlight, so the icon is redrawn in the page
-+// background colour while the tab is in front. Defined once per document;
-+// later calls only reach the apply() at the end.
-+constexpr char kSiteThemeScript[] = R"js(
++// The sites that follow the desktop theme, and where each keeps the logo its
++// favicon is redrawn from. A site matches with its subdomains, over HTTPS.
++constexpr SiteThemeSite kSites[] = {
++    {"omarchy.org", "/brand/omarchy-logo.svg"},
++    {"omabrowse.com", "/brand/omabrowse-logo.svg"},
++};
++
++// Runs in an isolated world on a site from kSites. It applies a theme exactly
++// the way omarchy.org's own picker does (same localStorage key, data
++// attribute, custom event and view-transition wipe), so the rest of the site
++// reacts as if the user had clicked the picker; the other sites keep to the
++// same contract. The DOM and localStorage are shared with the page's own
++// scripts, so no main-world access is needed. The site draws its favicon in
++// the theme's brand colour, which is close to the browser's active-tab
++// highlight, so the icon is redrawn in the page background colour while the
++// tab is in front. Defined once per document; later calls only reach the
++// apply() at the end. The script is in two halves so the site's logo path
++// can be put between them.
++constexpr char kSiteThemeScriptHead[] = R"js(
 +(() => {
 +  if (window.__omarchySiteTheme) return;
++  const LOGO_PATH = ")js";
++constexpr char kSiteThemeScriptTail[] = R"js(";
 +  const STORAGE_KEY = "omarchy-site-theme";
 +  const SITE_EVENT = "omarchy-theme";
 +  const WIPE_CLASS = "theme-wipe-frosted";
@@ -120,7 +139,7 @@
 +  const html = document.documentElement;
 +
 +  let logoPath = null;
-+  const loadLogoPath = () => logoPath ??= fetch("/brand/omarchy-logo.svg")
++  const loadLogoPath = () => logoPath ??= fetch(LOGO_PATH)
 +    .then((r) => r.text())
 +    .then((svg) => svg.match(/\sd="([^"]+)"/)?.[1] ?? null)
 +    .catch(() => null);
@@ -241,9 +260,21 @@
 +
 +OmarchySiteThemeTabHelper::~OmarchySiteThemeTabHelper() = default;
 +
-+bool OmarchySiteThemeTabHelper::OnSite() const {
++const SiteThemeSite* OmarchySiteThemeTabHelper::CurrentSite() const {
 +  const GURL& url = web_contents()->GetLastCommittedURL();
-+  return url.SchemeIs(url::kHttpsScheme) && url.DomainIs("omarchy.org");
++  if (!url.SchemeIs(url::kHttpsScheme)) {
++    return nullptr;
++  }
++  for (const SiteThemeSite& site : kSites) {
++    if (url.DomainIs(site.host)) {
++      return &site;
++    }
++  }
++  return nullptr;
++}
++
++bool OmarchySiteThemeTabHelper::OnSite() const {
++  return CurrentSite() != nullptr;
 +}
 +
 +bool OmarchySiteThemeTabHelper::Enabled() const {
@@ -287,7 +318,8 @@
 +}
 +
 +void OmarchySiteThemeTabHelper::Apply(bool animate) {
-+  if (!Enabled()) {
++  const SiteThemeSite* site = CurrentSite();
++  if (!site || !Enabled()) {
 +    return;
 +  }
 +  const std::string& name = OmarchyTheme::GetInstance()->name();
@@ -299,7 +331,8 @@
 +    return;
 +  }
 +  frame->ExecuteJavaScriptInIsolatedWorld(
-+      base::UTF8ToUTF16(base::StrCat({kSiteThemeScript,
++      base::UTF8ToUTF16(base::StrCat({kSiteThemeScriptHead, site->logo_path,
++                                      kSiteThemeScriptTail,
 +                                      "\nwindow.__omarchySiteTheme.apply(\"",
 +                                      name, "\", ", animate ? "true" : "false",
 +                                      ");"})),
@@ -471,8 +504,8 @@
      <message name="IDS_SETTINGS_ALLOW_SPLIT_VIEW_DRAG_AND_DROP" desc="Label for the checkbox which enables or disables drag and drop for split view.">
        Allow split view drag-and-drop on left or right edge of window
      </message>
-+    <message name="IDS_SETTINGS_OMARCHY_SITE_THEME_FOLLOW" desc="Label for the toggle which makes omarchy.org follow the Omarchy desktop theme.">
-+      Make omarchy.org follow the desktop theme
++    <message name="IDS_SETTINGS_OMARCHY_SITE_THEME_FOLLOW" desc="Label for the toggle which makes omarchy.org and omabrowse.com follow the Omarchy desktop theme.">
++      Make omarchy.org and omabrowse.com follow the desktop theme
 +    </message>
      <message name="IDS_SETTINGS_ALLOW_SPLIT_VIEW_DRAG_AND_DROP_HORIZONTAL" desc="Label for the checkbox which enables or disables drag and drop for split view when top/bottom splits is enabled.">
        Allow split view drag-and-drop on left, right, or bottom edge of window
