@@ -63,7 +63,7 @@
  OmarchyThemeSupplier::OmarchyThemeSupplier(const ThemeColors& theme)
      : CustomThemeSupplier(ThemeType::kOmarchy) {
    for (const ColorMapping& mapping : kMappings) {
-@@ -161,11 +196,19 @@
+@@ -161,10 +196,18 @@
      mixer[ui::kColorMenuItemBackgroundHighlighted] = {*background_};
      mixer[ui::kColorMenuItemBackgroundSelected] = {*background_};
      mixer[ui::kColorMenuButtonBackgroundSelected] = {*background_};
