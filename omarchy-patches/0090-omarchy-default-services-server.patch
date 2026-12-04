@@ -1,0 +1,239 @@
+--- a/components/helium_services/helium_services_helpers.h
++++ b/components/helium_services/helium_services_helpers.h
+@@ -12,20 +12,12 @@
+ 
+ namespace helium {
+ 
+-// OmaBrowse: there is no default services server. With no user-set origin,
+-// every feature talks to its upstream provider directly, exactly as stock
+-// Chromium does. A user-set HTTPS origin switches all of them to the
+-// helium-services URL layout, so a self-hosted instance still works.
+-inline constexpr char kUpstreamExtensionUpdateURL[] =
+-    "https://clients2.google.com/service/update2/crx";
+-inline constexpr char kUpstreamWebstoreSnippetURL[] =
+-    "https://chromewebstore.googleapis.com/v2/items/%s:fetchItemSnippet";
+-inline constexpr char kUpstreamComponentUpdateURL[] =
+-    "https://update.googleapis.com/service/update2/json";
+-inline constexpr char kUpstreamDictionaryURL[] =
+-    "https://redirector.gvt1.com/edgedl/chrome/dict/";
+-inline constexpr char kUpstreamUBlockAssetsURL[] =
+-    "https://raw.githubusercontent.com/imputnet/uBlock/refs/heads/main/assets/assets.json";
++// OmaBrowse's own helium-services instance. Extension, component,
++// dictionary and filter-list requests go through it, so the providers behind
++// them see the server's address instead of the user's. A valid HTTPS origin
++// set by the user replaces it.
++inline constexpr char kOmaBrowseServicesOrigin[] =
++    "https://services.omabrowse.com";
+ 
+ const char kHeliumDummyOrigin[] =
+     "https://helium-services-are-disabled.qjz9zk";
+@@ -37,8 +29,11 @@
+ COMPONENT_EXPORT(HELIUM) bool ShouldAccessUpdateService(const PrefService& prefs);
+ COMPONENT_EXPORT(HELIUM) bool ShouldAccessComponentUpdateService(const PrefService& prefs);
+ COMPONENT_EXPORT(HELIUM) bool ShouldAccessUBlockAssets(const PrefService& prefs);
+-// The user-set self-hosted origin, if any. Empty when connecting directly.
++// The user-set self-hosted origin, if any. Empty when using OmaBrowse's.
+ COMPONENT_EXPORT(HELIUM) std::optional<GURL> GetSelfHostedOrigin(const PrefService& prefs);
++// The services origin in use: the user's own instance if one is set,
++// otherwise OmaBrowse's.
++COMPONENT_EXPORT(HELIUM) GURL GetServicesOrigin(const PrefService& prefs);
+ COMPONENT_EXPORT(HELIUM) GURL GetDummyURL();
+ COMPONENT_EXPORT(HELIUM) GURL GetExtensionUpdateURL(const PrefService& prefs);
+ COMPONENT_EXPORT(HELIUM) GURL GetWebstoreSnippetURL(const PrefService& prefs, std::string_view id);
+--- a/components/helium_services/helium_services_helpers.cc
++++ b/components/helium_services/helium_services_helpers.cc
+@@ -67,15 +67,11 @@
+     return GetValidUserOverridenURL(prefs);
+ }
+ 
+-// Resolves |proxy_path| against the self-hosted origin when one is set,
+-// otherwise returns the upstream URL.
+-static GURL SelfHostedOrUpstream(const PrefService& prefs,
+-                                 std::string_view proxy_path,
+-                                 std::string_view upstream) {
+-    if (std::optional<GURL> origin = GetSelfHostedOrigin(prefs)) {
+-        return origin->Resolve(proxy_path);
++GURL GetServicesOrigin(const PrefService& prefs) {
++    if (std::optional<GURL> user_url = GetSelfHostedOrigin(prefs)) {
++        return *user_url;
+     }
+-    return GURL(upstream);
++    return GURL(kOmaBrowseServicesOrigin);
+ }
+ 
+ GURL GetDummyURL() {
+@@ -123,7 +119,7 @@
+         return GetDummyURL();
+     }
+ 
+-    return SelfHostedOrUpstream(prefs, "/ext", kUpstreamExtensionUpdateURL);
++    return GetServicesOrigin(prefs).Resolve("/ext");
+ }
+ 
+ GURL GetWebstoreSnippetURL(const PrefService& prefs, std::string_view id) {
+@@ -131,11 +127,8 @@
+         return GetDummyURL();
+     }
+ 
+-    if (std::optional<GURL> origin = GetSelfHostedOrigin(prefs)) {
+-        return origin->Resolve(
+-            base::StringPrintf("/ext/cws_snippet?id=%s", id));
+-    }
+-    return GURL(base::StringPrintf(kUpstreamWebstoreSnippetURL, id));
++    return GetServicesOrigin(prefs).Resolve(
++        base::StringPrintf("/ext/cws_snippet?id=%s", id));
+ }
+ 
+ GURL GetSpellcheckURL(const PrefService& prefs) {
+@@ -143,7 +136,7 @@
+         return GetDummyURL();
+     }
+ 
+-    return SelfHostedOrUpstream(prefs, "/dict/", kUpstreamDictionaryURL);
++    return GetServicesOrigin(prefs).Resolve("/dict/");
+ }
+ 
+ GURL GetBrowserUpdateURL(const PrefService& prefs) {
+@@ -171,7 +164,7 @@
+         return GetDummyURL();
+     }
+ 
+-    return SelfHostedOrUpstream(*prefs, "/com", kUpstreamComponentUpdateURL);
++    return GetServicesOrigin(*prefs).Resolve("/com");
+ }
+ 
+ GURL GetUBlockAssetsURL(const PrefService& prefs) {
+@@ -179,8 +172,7 @@
+         return GetDummyURL();
+     }
+ 
+-    return SelfHostedOrUpstream(prefs, "/ubo/assets.json",
+-                                kUpstreamUBlockAssetsURL);
++    return GetServicesOrigin(prefs).Resolve("/ubo/assets.json");
+ }
+ 
+ void ConfigurePrefChangeRegistrarFor(std::string_view pref_name,
+--- a/chrome/app/settings_strings.grdp
++++ b/chrome/app/settings_strings.grdp
+@@ -1711,13 +1711,13 @@
+       Allow connecting to OmaBrowse services
+     </message>
+     <message name="IDS_SETTINGS_HELIUM_SERVICES_TOGGLE_DESCRIPTION" desc="Description of the toggle for enabling/disabling of all OmaBrowse services">
+-      When enabled, OmaBrowse connects directly to the providers behind these features: the Chrome Web Store for extensions, Google's component update server, Google's dictionary host, and the sites that publish uBlock Origin filter lists. No OmaBrowse server sits in between. When disabled, these features will not work.
++      When enabled, OmaBrowse fetches extensions, component updates, spell-check dictionaries and uBlock Origin filter lists through OmaBrowse services (services.omabrowse.com), so the companies behind them see that server's address instead of yours. When disabled, these features will not work.
+     </message>
+     <message name="IDS_SETTINGS_HELIUM_SERVICES_EXT_PROXY_TOGGLE" desc="Toggle for enabling/disabling of downloading and proxying extensions">
+-      Allow extension downloads and updates
++      Proxy extension downloads and updates
+     </message>
+     <message name="IDS_SETTINGS_HELIUM_SERVICES_EXT_PROXY_TOGGLE_DESCRIPTION" desc="Description of the toggle for enabling/disabling of downloading and proxying extensions">
+-      When enabled, OmaBrowse downloads and updates extensions directly from the Chrome Web Store. When disabled, downloading and updating extensions will not work.
++      When enabled, OmaBrowse downloads and updates extensions through OmaBrowse services, so the Chrome Web Store doesn't see your address. When disabled, downloading and updating extensions will not work.
+     </message>
+     <message name="IDS_SETTINGS_HELIUM_SERVICES_BANGS_TOGGLE" desc="Toggle for enabling/disabling of downloading bangs">
+       Enable !bangs
+@@ -1729,7 +1729,7 @@
+       Allow downloading dictionary files for spell checking
+     </message>
+     <message name="IDS_SETTINGS_HELIUM_SERVICES_SPELLCHECK_TOGGLE_DESCRIPTION" desc="Description of the for enabling/disabling of downloading spellcheck files">
+-      OmaBrowse fetches dictionary files from Google's dictionary host when you add a spell-check language. When disabled, spell checking will not work.
++      OmaBrowse fetches dictionary files from OmaBrowse services when you add a spell-check language. When disabled, spell checking will not work.
+     </message>
+     <if expr="not is_linux">
+       <message name="IDS_SETTINGS_HELIUM_SERVICES_UPDATE" desc="Toggle for automatic update downloads">
+@@ -1744,20 +1744,20 @@
+         Allow automatic component updates
+       </message>
+       <message name="IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION" desc="Description of the toggle for automatic update downloads">
+-        OmaBrowse will automatically check Google's component update server for component updates and install them. We recommend keeping this setting enabled. On Linux, browser updates are handled by your distro's package manager. Please check for OmaBrowse package updates at least every week.
++        OmaBrowse will automatically check for component updates through OmaBrowse services and install them. We recommend keeping this setting enabled. On Linux, browser updates are handled by your distro's package manager. Please check for OmaBrowse package updates at least every week.
+       </message>
+     </if>
+     <message name="IDS_SETTINGS_HELIUM_SERVICES_UBO" desc="Description of the toggle for uBO filter lists">
+       Allow downloading filter lists for uBlock Origin
+     </message>
+     <message name="IDS_SETTINGS_HELIUM_SERVICES_UBO_DESCRIPTION" desc="Description of the toggle for automatic update downloads">
+-      OmaBrowse fetches fresh filter lists for uBlock Origin directly from the sites that publish them, the same way uBlock Origin does on its own. When disabled, the filter lists bundled with OmaBrowse are used and only change when OmaBrowse is updated.
++      OmaBrowse fetches fresh filter lists for uBlock Origin through OmaBrowse services, so the sites that publish them don't see your address. When disabled, the filter lists bundled with OmaBrowse are used and only change when OmaBrowse is updated. Optional filter lists you turn on are fetched directly.
+     </message>
+     <message name="IDS_SETTINGS_HELIUM_SERVICES_OVERRIDE" desc="Text input for overriding the OmaBrowse services server">
+-      Route through a self-hosted services instance
++      Use your own instance of OmaBrowse services
+     </message>
+     <message name="IDS_SETTINGS_HELIUM_SERVICES_OVERRIDE_DESCRIPTION" desc="Description of the text input for overriding the OmaBrowse services server">
+-      Leave this empty to connect directly to each provider. To route everything through a self-hosted instance of OmaBrowse services instead, enter its HTTPS origin here.
++      Leave this empty to use OmaBrowse's server, services.omabrowse.com. If you run your own instance of helium-services, enter its HTTPS origin here to use it instead.
+     </message>
+     <message name="IDS_SETTINGS_HELIUM_SERVICES_OVERRIDE_DESCRIPTION_WARNING" desc="Warning section of description for overriding the OmaBrowse services server">
+       Only enter a server you run yourself. Never paste a URL someone else gave you: that server would see every extension, component and filter-list request this browser makes.
+--- a/components/helium_onboarding/helium_onboarding_strings.grdp
++++ b/components/helium_onboarding/helium_onboarding_strings.grdp
+@@ -37,7 +37,7 @@
+   By continuing, you agree to the <ph name="BEGIN_LINK_PRIVACY">$1</ph>privacy policy<ph name="END_LINK_PRIVACY">$2</ph> and <ph name="BEGIN_LINK_TERMS">$3</ph>terms of use<ph name="END_LINK_TERMS">$4</ph>.
+ </message>
+ <message name="IDS_HELIUM_ONBOARDING_WELCOME_FOOTER" desc="Footer text explaining that setup can be skipped but OmaBrowse services require consent.">
+-  If you use defaults, extension downloads, component updates, dictionaries, !bangs and filter-list updates are enabled.
++  If you use defaults, extension downloads, component updates, dictionaries, !bangs and filter-list updates are enabled, and go through OmaBrowse services.
+ </message>
+ 
+ <message name="IDS_HELIUM_ONBOARDING_FINISH_TITLE" desc="Title on the final onboarding screen.">
+@@ -51,13 +51,13 @@
+   OmaBrowse services
+ </message>
+ <message name="IDS_HELIUM_ONBOARDING_SERVICES_SUBTITLE" desc="Subtitle explaining when OmaBrowse services consent choices take effect.">
+-  These features connect directly to their upstream providers. No OmaBrowse or Helium server is involved. Changes will be applied after you go to the next page.
++  Extensions, component updates, dictionaries and filter lists are fetched through OmaBrowse's server, so the companies behind them don't see your address. Changes will be applied after you go to the next page.
+ </message>
+ <message name="IDS_HELIUM_ONBOARDING_SERVICES_CONNECTION_TITLE" desc="Title of the global toggle for connecting to OmaBrowse services.">
+   Allow connecting to OmaBrowse services
+ </message>
+ <message name="IDS_HELIUM_ONBOARDING_SERVICES_CONNECTION_DESC" desc="Description of the global OmaBrowse services toggle.">
+-  These features provide additional functionality: extension downloads from the Chrome Web Store, component updates from Google, spell-check dictionaries from Chromium, filter-list updates from the sites that publish them, and built-in !bangs. When disabled, none of them will work, but OmaBrowse will not make any of these web requests.
++  OmaBrowse services provide additional functionality: extension downloads, component updates, spell-check dictionaries, filter-list updates and built-in !bangs. When disabled, none of them will work, but OmaBrowse will not make any of these web requests.
+ </message>
+ <message name="IDS_HELIUM_ONBOARDING_SERVICES_BANGS_TITLE" desc="Title of the toggle for downloading the OmaBrowse bangs list.">
+   Enable !bangs
+@@ -66,16 +66,16 @@
+   OmaBrowse ships with a built-in list of bangs that help you browse the Internet faster, such as !w or !gh. Nothing is downloaded. When disabled, bangs will not work.
+ </message>
+ <message name="IDS_HELIUM_ONBOARDING_SERVICES_EXTENSIONS_TITLE" desc="Title of the toggle for proxying extension downloads and updates.">
+-  Allow extension downloads and updates
++  Proxy extension downloads and updates
+ </message>
+ <message name="IDS_HELIUM_ONBOARDING_SERVICES_EXTENSIONS_DESC" desc="Description of the toggle for proxying extension downloads and updates.">
+-  When enabled, OmaBrowse downloads and updates extensions directly from the Chrome Web Store. When disabled, downloading and updating extensions will not work.
++  When enabled, OmaBrowse downloads and updates extensions through OmaBrowse services, so the Chrome Web Store doesn't see your address. When disabled, downloading and updating extensions will not work.
+ </message>
+ <message name="IDS_HELIUM_ONBOARDING_SERVICES_UBLOCK_TITLE" desc="Title of the toggle for downloading uBlock Origin filter lists.">
+   Allow downloading filter lists for uBlock Origin
+ </message>
+ <message name="IDS_HELIUM_ONBOARDING_SERVICES_UBLOCK_DESC" desc="Description of the toggle for downloading uBlock Origin filter lists.">
+-  OmaBrowse fetches fresh filter lists for uBlock Origin directly from the sites that publish them, the same way uBlock Origin does on its own. When disabled, the filter lists bundled with OmaBrowse are used and only change when OmaBrowse is updated.
++  OmaBrowse fetches fresh filter lists for uBlock Origin through OmaBrowse services, so the sites that publish them don't see your address. When disabled, the filter lists bundled with OmaBrowse are used and only change when OmaBrowse is updated. Optional filter lists you turn on are fetched directly.
+ </message>
+ <message name="IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_TITLE" desc="Title of the toggle for automatic browser updates on platforms where OmaBrowse updates the browser.">
+   Allow automatic browser updates
+@@ -87,19 +87,19 @@
+   Allow automatic component updates
+ </message>
+ <message name="IDS_HELIUM_ONBOARDING_SERVICES_AUTOUPDATES_DESC_LINUX" desc="Description of the toggle for automatic component updates on Linux.">
+-  OmaBrowse will automatically check Google's component update server for component updates and install them. We recommend keeping this setting enabled. On Linux, browser updates are handled by your distro's package manager. Please check for OmaBrowse package updates at least every week.
++  OmaBrowse will automatically check for component updates through OmaBrowse services and install them. We recommend keeping this setting enabled. On Linux, browser updates are handled by your distro's package manager. Please check for OmaBrowse package updates at least every week.
+ </message>
+ <message name="IDS_HELIUM_ONBOARDING_SERVICES_SPELLCHECK_TITLE" desc="Title of the toggle for downloading spell check dictionary files.">
+   Allow downloading dictionary files for spell checking
+ </message>
+ <message name="IDS_HELIUM_ONBOARDING_SERVICES_SPELLCHECK_DESC" desc="Description of the toggle for downloading spell check dictionary files.">
+-  OmaBrowse fetches dictionary files from Google's dictionary host when you add a spell-check language. When disabled, spell checking will not work.
++  OmaBrowse fetches dictionary files from OmaBrowse services when you add a spell-check language. When disabled, spell checking will not work.
+ </message>
+ <message name="IDS_HELIUM_ONBOARDING_SERVICES_INSTANCE_TITLE" desc="Title of the option describing custom OmaBrowse services instances.">
+-  Route through a self-hosted services instance
++  Use your own instance of OmaBrowse services
+ </message>
+ <message name="IDS_HELIUM_ONBOARDING_SERVICES_INSTANCE_DESC" desc="Description of the option describing custom OmaBrowse services instances.">
+-  By default nothing is routed through a middle server. If you run your own instance of helium-services, you can route these features through it in OmaBrowse settings.
++  If you run your own instance of helium-services, you can use it instead of OmaBrowse's server in OmaBrowse settings.
+ </message>
+ 
+ <message name="IDS_HELIUM_ONBOARDING_SEARCH_TITLE" desc="Title of the onboarding screen for selecting a default search engine.">

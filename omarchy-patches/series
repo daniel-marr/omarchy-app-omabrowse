@@ -30,7 +30,7 @@
 0033-omarchy-url-scheme.patch
 0034-omarchy-visible-strings.patch
 0035-omarchy-user-data-dir.patch
-0036-omarchy-no-crash-upload.patch
+0036-omarchy-crash-upload-url.patch
 0037-omarchy-onboarding-links.patch
 0041-omarchy-squared-contents-seam.patch
 0043-omarchy-squared-toolbar-bottom-margin.patch
@@ -73,7 +73,10 @@
 0081-omarchy-select-popup-background.patch
 0082-omarchy-webui-controls-follow-corners.patch
 0083-omarchy-site-theme-follows-desktop.patch
+0084-omarchy-crash-reporting-needs-upload-url.patch
+0085-omarchy-memory-saver-controls-tab-freezing.patch
 0086-omarchy-flags-version-credits-follow-theme.patch
 0087-omarchy-components-crashes-policy-follow-theme.patch
 0088-omarchy-flag-descriptions-branding.patch
 0089-omarchy-flag-names-drop-helium-prefix.patch
+0090-omarchy-default-services-server.patch

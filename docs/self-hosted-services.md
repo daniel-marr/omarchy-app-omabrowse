@@ -1,16 +1,18 @@
 # Self-hosting a services proxy for OmaBrowse
 
-OmaBrowse ships with no default services server. Extension installs,
-component updates, spell-check dictionaries and uBlock Origin filter lists
-go straight to their upstream providers, the same way plain Chromium does.
-Each of those has its own toggle under Settings, Privacy and security,
-OmaBrowse services.
+OmaBrowse fetches extension installs and updates, component updates,
+spell-check dictionaries and uBlock Origin filter lists through OmaBrowse
+services at `https://services.omabrowse.com`. That server fetches from
+Google and the filter-list publishers on the browser's behalf, so they see
+the server's address instead of the user's. Each feature has its own toggle
+under Settings, Privacy and security, OmaBrowse services.
 
-If you would rather not have those requests reach Google and the filter-list
-publishers from your own address, you can run a copy of Helium's
-[helium-services](https://github.com/imputnet/helium-services) and point
-OmaBrowse at it. The browser then talks only to your server, and your server
-fetches from upstream on its behalf.
+The default server is a copy of Helium's
+[helium-services](https://github.com/imputnet/helium-services), deployed on
+Coolify from
+[omarchy-app-omabrowse-services](https://github.com/daniel-marr/omarchy-app-omabrowse-services)
+(see its `COOLIFY.md`). Anyone who would rather not trust it can run their
+own copy, as below, and point OmaBrowse at that instead.
 
 ## What the proxy does
 
@@ -30,8 +32,9 @@ push service. Neither is part of the main compose stack. The push service
 can be ignored; the crash service is covered under
 [Crash reports](#crash-reports) below.
 
-Component updates are not something the proxy offers. That toggle either
-keeps going direct to Google, or you switch it off.
+Component updates go through `/com`, which nginx forwards to Helium's
+component server (`components.helium.computer`); it serves the components
+Helium allows.
 
 ## Requirements
 
@@ -74,9 +77,10 @@ keeps going direct to Google, or you switch it off.
    valid certificate.
 
 5. In OmaBrowse, open Settings, Privacy and security, OmaBrowse services,
-   and enter `https://services.example.org` under "Route through a
-   self-hosted services instance". Extension installs and updates,
-   dictionaries and filter lists now go through your server.
+   and enter `https://services.example.org` under "Use your own instance of
+   OmaBrowse services". Extension installs and updates, component updates,
+   dictionaries and filter lists now go through your server instead of
+   `services.omabrowse.com`.
 
 ## Running alongside Coolify or another reverse proxy
 
@@ -102,7 +106,10 @@ Crash reports are separate from the services setting above. Users do not
 choose where they go: the address is fixed when OmaBrowse is built, so that
 every copy of a release reports to whoever publishes it.
 
-- **Builds without an address** (the default) never upload. The post-crash
+OmaBrowse's `flags.linux.gn` sets `https://crash.omabrowse.com/crash`, so
+official builds report there. A fork should change or empty it.
+
+- **Builds without an address** never upload. The post-crash
   dialog, the crash-reporting setting and the upload buttons on
   `omabrowse://crashes` are hidden, and crash dumps stay on the machine.
 - **Builds with an address** show the "Crash reporting" setting under
@@ -178,9 +185,9 @@ reports can be read.
 - The compose file enables an IPv6 Docker network. On a host without IPv6,
   add a `compose.override.yml` that sets `enable_ipv6: false` on the
   default network.
-- Only ever point OmaBrowse at a server you run yourself. Whoever runs the
-  server sees every extension, dictionary and filter-list request the
-  browser makes.
+- Only point OmaBrowse at OmaBrowse's server or one you run yourself.
+  Whoever runs the server sees every extension, dictionary and filter-list
+  request the browser makes, along with its IP address.
 - For one person on a home connection the privacy gain is small if the
   server shares your home IP. It pays off on a VPS, or when several people
   share one instance.
