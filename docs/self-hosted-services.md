@@ -177,8 +177,13 @@ curl -sS -X POST \
 ```
 
 `<version>` is the Helium version OmaBrowse is built on, shown in
-`omabrowse://version` (for example `0.20.1.1`). Upload symbols before publishing the build, so the first crash
-reports can be read.
+`omabrowse://version` (for example `0.20.1.1`). Upload symbols before
+publishing the build, so the first crash reports can be read.
+
+The zip is about 350 MB and can take several minutes to upload. If a reverse
+proxy in front of the crash service limits how long a request may take to
+arrive (Traefik's default is 60 seconds), the upload fails with `Bad
+Gateway`; raise that limit to around 15 minutes.
 
 ## Notes
 
