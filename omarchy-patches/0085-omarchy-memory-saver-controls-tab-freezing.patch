@@ -1,0 +1,22 @@
+--- a/chrome/browser/performance_manager/user_tuning/user_performance_tuning_manager.cc
++++ b/chrome/browser/performance_manager/user_tuning/user_performance_tuning_manager.cc
+@@ -274,6 +274,9 @@
+ 
+ void UserPerformanceTuningManager::OnMemorySaverModePrefChanged() {
+   UpdateMemorySaverModeState();
++  // Background tab freezing (and the discarding of frozen tabs whose memory
++  // keeps growing) is part of Memory Saver, so follow its toggle.
++  UpdateTabFreezingState();
+   for (auto& obs : observers_) {
+     obs.OnMemorySaverModeChanged();
+   }
+@@ -287,7 +290,8 @@
+ 
+ void UserPerformanceTuningManager::UpdateTabFreezingState() {
+   bool enabled =
+-      pref_change_registrar_.prefs()->GetBoolean(kTabFreezingEnabled);
++      pref_change_registrar_.prefs()->GetBoolean(kTabFreezingEnabled) &&
++      IsMemorySaverModeActive();
+   tab_freezing_delegate_->SetFreezingEnabledByUser(enabled);
+ }
+ 
