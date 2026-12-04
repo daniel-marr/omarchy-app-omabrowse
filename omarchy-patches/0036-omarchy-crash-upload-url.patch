@@ -1,0 +1,80 @@
+--- a/components/crash/core/app/BUILD.gn
++++ b/components/crash/core/app/BUILD.gn
+@@ -12,6 +12,13 @@
+   import("//build/config/android/config.gni")
+ }
+ 
++declare_args() {
++  # Where OmaBrowse uploads crash reports, for example
++  # "https://crash.example.org/crash". Empty (the default) disables uploads
++  # and hides crash reporting from the UI.
++  omabrowse_crash_upload_url = ""
++}
++
+ source_set("lib") {
+   visibility = [ ":*" ]
+ 
+@@ -20,6 +27,8 @@
+     "crash_reporter_client.h",
+   ]
+ 
++  defines = [ "OMABROWSE_CRASH_UPLOAD_URL=\"$omabrowse_crash_upload_url\"" ]
++
+   deps = [
+     "//base",
+     "//build:branding_buildflags",
+--- a/components/crash/core/app/client_upload_info.cc
++++ b/components/crash/core/app/client_upload_info.cc
+@@ -33,4 +33,13 @@
+ #endif
+ }
+ 
++std::string GetClientUploadUrl() {
++#if BUILDFLAG(IS_WIN)
++  return std::string();
++#else
++  CrashReporterClient* client = GetCrashReporterClient();
++  return client ? client->GetUploadUrl() : std::string();
++#endif
++}
++
+ }  // namespace crash_reporter
+--- a/components/crash/core/app/client_upload_info.h
++++ b/components/crash/core/app/client_upload_info.h
+@@ -5,6 +5,8 @@
+ #ifndef COMPONENTS_CRASH_CORE_APP_CLIENT_UPLOAD_INFO_H_
+ #define COMPONENTS_CRASH_CORE_APP_CLIENT_UPLOAD_INFO_H_
+ 
++#include <string>
++
+ #include "components/crash/core/app/crash_reporter_client.h"
+ 
+ namespace crash_reporter {
+@@ -17,6 +19,10 @@
+ // to include in crash reports.
+ void GetClientProductInfo(ProductInfo* product_info);
+ 
++// Returns the address crash reports are uploaded to, or an empty string when
++// this build has none. Not available on Windows, where it is always empty.
++std::string GetClientUploadUrl();
++
+ }  // namespace crash_reporter
+ 
+ #endif  // COMPONENTS_CRASH_CORE_APP_CLIENT_UPLOAD_INFO_H_
+--- a/components/crash/core/app/crash_reporter_client.cc
++++ b/components/crash/core/app/crash_reporter_client.cc
+@@ -153,11 +153,9 @@
+   }
+ #endif
+ 
+-#if defined(OFFICIAL_BUILD)
+-  return "https://crash.helium.computer/crash";
+-#else
+-  return std::string();
+-#endif
++  // OmaBrowse never uploads to Helium's servers. The address is set at build
++  // time with the omabrowse_crash_upload_url GN arg; empty disables uploads.
++  return OMABROWSE_CRASH_UPLOAD_URL;
+ }
+ 
+ bool CrashReporterClient::ShouldRateLimitUploads() {

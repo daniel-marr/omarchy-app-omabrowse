@@ -14,3 +14,6 @@ use_sysroot=true
 use_vaapi=true
 use_system_libffi=false
 use_siso=true
+# Crash report upload address, e.g. "https://crash.example.org/crash".
+# Empty builds never upload and hide crash reporting from the UI.
+omabrowse_crash_upload_url="https://crash.omabrowse.com/crash"

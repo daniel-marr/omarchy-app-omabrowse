@@ -1,0 +1,158 @@
+--- a/chrome/app/chrome_crash_reporter_client.cc
++++ b/chrome/app/chrome_crash_reporter_client.cc
+@@ -136,7 +136,7 @@
+ void ChromeCrashReporterClient::GetProductInfo(ProductInfo* product_info) {
+   CHECK(product_info);
+ 
+-  const char* product_name = "Helium";
++  const char* product_name = "OmaBrowse";
+ 
+ #if BUILDFLAG(IS_ANDROID)
+   std::string_view version = version_info::GetVersionNumber();
+--- a/chrome/browser/crash_upload_list/helium_crash_reporting.h
++++ b/chrome/browser/crash_upload_list/helium_crash_reporting.h
+@@ -24,6 +24,10 @@
+ // that enables reporting does not constitute user consent.
+ bool UploadsDisabledByPolicy();
+ 
++// Returns true when this build has somewhere to upload crash reports to. Builds
++// without an upload address hide crash reporting and keep reports local.
++bool CrashUploadsAvailable();
++
+ // Applies the stored mode at startup and discards all pending reports when
+ // reporting is disabled by the user or policy.
+ void InitializeCrashReportingMode();
+--- a/chrome/browser/crash_upload_list/helium_crash_reporting.cc
++++ b/chrome/browser/crash_upload_list/helium_crash_reporting.cc
+@@ -11,6 +11,7 @@
+ #include "base/no_destructor.h"
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/common/pref_names.h"
++#include "components/crash/core/app/client_upload_info.h"
+ #include "components/crash/core/app/crashpad.h"
+ #include "components/metrics/metrics_pref_names.h"
+ #include "components/prefs/pref_change_registrar.h"
+@@ -67,6 +68,10 @@
+          !local_state->GetBoolean(metrics::prefs::kMetricsReportingEnabled);
+ }
+ 
++bool CrashUploadsAvailable() {
++  return !crash_reporter::GetClientUploadUrl().empty();
++}
++
+ void InitializeCrashReportingMode() {
+   PrefService* local_state = g_browser_process->local_state();
+   if (!local_state) {
+@@ -94,6 +99,11 @@
+ 
+   crash_reporter::SetUploadConsentFromUser(false);
+ 
++  if (!CrashUploadsAvailable()) {
++    // Nowhere to send reports: keep consent off and leave reports on disk.
++    return;
++  }
++
+   if (UploadsDisabledByPolicy()) {
+     // Policy overrides the stored mode without changing the user's selection.
+     // Explicit requests bypass Crashpad's global upload toggle, so discard
+--- a/chrome/browser/ui/startup/helium_crash_dialog_controller.cc
++++ b/chrome/browser/ui/startup/helium_crash_dialog_controller.cc
+@@ -139,7 +139,8 @@
+     return;
+   }
+ 
+-  if (helium::UploadsDisabledByPolicy() ||
++  if (!helium::CrashUploadsAvailable() ||
++      helium::UploadsDisabledByPolicy() ||
+       helium::GetCrashReportingMode() != helium::CrashReportingMode::kAsk) {
+     return;
+   }
+--- a/chrome/browser/ui/webui/crashes/crashes_ui.cc
++++ b/chrome/browser/ui/webui/crashes/crashes_ui.cc
+@@ -185,7 +185,7 @@
+       helium::GetCrashReportingMode();
+   bool crash_reporting_enabled =
+       crash_reporting_mode == helium::CrashReportingMode::kAutomatic &&
+-      !helium::UploadsDisabledByPolicy();
++      helium::CrashUploadsAvailable() && !helium::UploadsDisabledByPolicy();
+ 
+   bool system_crash_reporter = false;
+ #if BUILDFLAG(IS_CHROMEOS)
+@@ -210,7 +210,7 @@
+   bool allow_manual_uploads =
+       manual_uploads_supported &&
+       crash_reporting_mode != helium::CrashReportingMode::kDisabled &&
+-      !helium::UploadsDisabledByPolicy();
++      helium::CrashUploadsAvailable() && !helium::UploadsDisabledByPolicy();
+ 
+   // Show crash reports regardless of |crash_reporting_enabled| when it is
+   // possible to manually upload reports.
+@@ -236,7 +236,7 @@
+   const helium::CrashReportingMode crash_reporting_mode =
+       helium::GetCrashReportingMode();
+   if (crash_reporting_mode == helium::CrashReportingMode::kDisabled ||
+-      helium::UploadsDisabledByPolicy()) {
++      !helium::CrashUploadsAvailable() || helium::UploadsDisabledByPolicy()) {
+     return;
+   }
+ 
+--- a/chrome/browser/ui/webui/settings/helium_crash_reporting_handler.cc
++++ b/chrome/browser/ui/webui/settings/helium_crash_reporting_handler.cc
+@@ -56,7 +56,8 @@
+ 
+   return base::DictValue()
+       .Set("mode", static_cast<int>(mode))
+-      .Set("managed", managed);
++      .Set("managed", managed)
++      .Set("available", helium::CrashUploadsAvailable());
+ }
+ 
+ void HeliumCrashReportingHandler::HandleGetState(const base::ListValue& args) {
+--- a/chrome/browser/resources/settings/privacy_page/services_page.html
++++ b/chrome/browser/resources/settings/privacy_page/services_page.html
+@@ -112,7 +112,7 @@
+         </cr-collapse>
+     </div>
+     </template>
+-    <div class="cr-row hr">
++    <div class="cr-row hr" hidden="[[!crashReportingAvailable_]]">
+       <div class="flex label-wrapper" aria-hidden="true">
+         <div class="label">$i18n{heliumCrashReportingTitle}</div>
+         <div class="cr-secondary-text label">
+--- a/chrome/browser/resources/settings/privacy_page/services_page.ts
++++ b/chrome/browser/resources/settings/privacy_page/services_page.ts
+@@ -41,6 +41,7 @@
+ interface HeliumCrashReportingState {
+   mode: CrashReportingMode;
+   managed: boolean;
++  available: boolean;
+ }
+ 
+ export class SettingsHeliumServicesPageElement extends
+@@ -58,6 +59,10 @@
+ 
+   static get properties() {
+     return {
++      crashReportingAvailable_: {
++        type: Boolean,
++        value: false,
++      },
+       ignoreChecked_: Boolean,
+       changes_: Array,
+       crashReportingOptions_: {
+@@ -90,6 +95,7 @@
+   }
+ 
+   declare private changes_: string[];
++  declare private crashReportingAvailable_: boolean;
+   declare private crashReportingOptions_: DropdownMenuOptionList;
+   declare private crashReportingPref_:
+       chrome.settingsPrivate.PrefObject<number>;
+@@ -138,6 +144,7 @@
+       pref.controlledBy = chrome.settingsPrivate.ControlledBy.USER_POLICY;
+     }
+     this.crashReportingPref_ = pref;
++    this.crashReportingAvailable_ = state.available;
+   }
+ 
+   private onCrashReportingChange_(event: Event) {
