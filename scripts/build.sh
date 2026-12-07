@@ -28,6 +28,7 @@ helium_resources
 "$_root_dir/scripts/apply-branding.sh" "$_src_dir"
 "$_root_dir/scripts/apply-resources.sh" "$_src_dir"
 apply_omarchy_patches
+fetch_pgo_profile "$with_pgo"
 write_gn_args
 gn_gen
 build
