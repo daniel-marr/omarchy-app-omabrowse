@@ -30,3 +30,13 @@
 +  return std::max(0, GetSystemWindowRadius() -
 +                         GetLayoutConstant(LayoutConstant::kHeliumBasePadding));
  }
+--- a/chrome/browser/ui/views/helium/BUILD.gn
++++ b/chrome/browser/ui/views/helium/BUILD.gn
+@@ -11,6 +11,7 @@
+   ]
+ 
+   deps = [
++    "//base",
+     "//build:buildflag_header_h",
+     "//chrome/browser/ui:layout_constants",
+   ]
