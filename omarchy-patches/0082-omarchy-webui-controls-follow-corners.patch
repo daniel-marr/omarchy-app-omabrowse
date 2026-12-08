@@ -1,6 +1,6 @@
 --- a/ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar_search_field.css
 +++ b/ui/webui/resources/cr_elements/cr_toolbar/cr_toolbar_search_field.css
-@@ -170,7 +170,8 @@
+@@ -172,7 +172,8 @@
    padding: 0 6px;
    position: relative;
    width: var(--cr-toolbar-field-width, 680px);

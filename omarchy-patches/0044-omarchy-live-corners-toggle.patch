@@ -1,6 +1,6 @@
 --- a/chrome/browser/ui/views/tabs/common/tab_view.cc
 +++ b/chrome/browser/ui/views/tabs/common/tab_view.cc
-@@ -943,6 +943,14 @@
+@@ -1031,6 +1031,14 @@
  void TabView::OnThemeChanged() {
    views::View::OnThemeChanged();
    UpdateColors();
@@ -17,9 +17,9 @@
  bool TabView::GetHitTestMask(SkPath* mask) const {
 --- a/chrome/browser/ui/views/frame/browser_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_view.cc
-@@ -5955,6 +5955,17 @@
- 
+@@ -6157,6 +6157,17 @@
    FrameColorsChanged();
+   SchedulePaintInRect(GetContentsTopEdgeBounds(this, multi_contents_view_));
  
 +  // Corner radii and paddings follow the theme (Omarchy squared corners).
 +  // InvalidateLayout() only marks a view and its ancestors, so invalidate the

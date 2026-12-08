@@ -8,7 +8,7 @@
  constexpr const char kUpdatePath[] =
  #if BUILDFLAG(IS_MAC)
      "mac/appcast-" CPU_ARCH_STR ".xml";
-@@ -153,12 +152,14 @@
+@@ -158,12 +157,14 @@
    }
  
  #if defined(UPDATES_SUPPORTED)

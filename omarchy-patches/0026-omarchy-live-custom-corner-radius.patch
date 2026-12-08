@@ -1,6 +1,6 @@
 --- a/chrome/browser/ui/views/frame/custom_corners_background.h
 +++ b/chrome/browser/ui/views/frame/custom_corners_background.h
-@@ -156,7 +156,9 @@
+@@ -158,7 +158,9 @@
    void OnBrowserPaintAsActiveChanged() override;
    void SchedulePaintHost() override;
  
@@ -11,7 +11,7 @@
  
   private:
    using VisualCorners = CornerMapT<VisualCorner, Corner>;
-@@ -178,7 +180,7 @@
+@@ -180,7 +182,7 @@
    bool paint_with_native_frame_materials_ = false;
    ColorChoiceWithAlpha primary_color_;
    ColorChoiceWithAlpha corner_color_;
@@ -19,10 +19,10 @@
 +  std::optional<int> default_radius_;
    Corners corners_;
    Outline outline_;
-   std::vector<SkPath> cutout_paths_;
+   std::optional<gfx::Rect> backdrop_filter_bounds_;
 --- a/chrome/browser/ui/views/frame/custom_corners_background.cc
 +++ b/chrome/browser/ui/views/frame/custom_corners_background.cc
-@@ -59,6 +59,11 @@
+@@ -60,6 +60,11 @@
  
  DEFINE_SAFE_CAST_TARGET(CustomCornersBackground)
  
@@ -34,7 +34,7 @@
  CustomCornersBackground::CustomCornersBackground(
      views::View& view,
      BrowserView& browser_view,
-@@ -68,8 +73,7 @@
+@@ -69,8 +74,7 @@
      : CustomCorners(browser_view),
        primary_color_(primary_color),
        corner_color_(corner_color),
@@ -44,7 +44,7 @@
        view_(view) {}
  
  CustomCornersBackground::CustomCornersBackground(
-@@ -182,12 +186,12 @@
+@@ -195,12 +199,12 @@
      radii = &local_radii;
    }
    *radii = {
@@ -61,7 +61,7 @@
    return SkPath::RRect(
        SkRRect::MakeRectRadii(gfx::RectToSkRect(in_bounds), radii->data()));
  }
-@@ -363,7 +367,7 @@
+@@ -376,7 +380,7 @@
    if (corners[VisualCorner::kTopLeft].type ==
        CornerType::kRoundedWithBackground) {
      const int corner_radius =
@@ -70,7 +70,7 @@
      const gfx::Rect bounds(0, 0, corner_radius, corner_radius);
      const SkPath corner_path = SkPath::Rect(gfx::RectToSkRect(bounds));
      const auto scope = maybe_clip(canvas, VisualCorner::kTopLeft, bounds);
-@@ -372,7 +376,7 @@
+@@ -385,7 +389,7 @@
    if (corners[VisualCorner::kTopRight].type ==
        CornerType::kRoundedWithBackground) {
      const int corner_radius =
@@ -79,7 +79,7 @@
      const gfx::Rect bounds(rect.width() - corner_radius, 0, corner_radius,
                             corner_radius);
      const SkPath corner_path = SkPath::Rect(gfx::RectToSkRect(bounds));
-@@ -382,7 +386,7 @@
+@@ -395,7 +399,7 @@
    if (corners[VisualCorner::kBottomRight].type ==
        CornerType::kRoundedWithBackground) {
      const int corner_radius =
@@ -88,7 +88,7 @@
      const gfx::Rect bounds(rect.width() - corner_radius,
                             rect.height() - corner_radius, corner_radius,
                             corner_radius);
-@@ -393,7 +397,7 @@
+@@ -406,7 +410,7 @@
    if (corners[VisualCorner::kBottomLeft].type ==
        CornerType::kRoundedWithBackground) {
      const int corner_radius =
@@ -97,7 +97,7 @@
      const gfx::Rect bounds(0, rect.height() - corner_radius, corner_radius,
                             corner_radius);
      const SkPath corner_path = SkPath::Rect(gfx::RectToSkRect(bounds));
-@@ -522,10 +526,10 @@
+@@ -535,10 +539,10 @@
  CustomCornersBackground::GetRoundedCornerRadii() const {
    const VisualCorners corners = GetMirroredCorners();
    return gfx::RoundedCornersF(

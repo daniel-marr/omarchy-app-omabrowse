@@ -1,6 +1,6 @@
 --- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
 +++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
-@@ -145,9 +145,14 @@
+@@ -147,9 +147,14 @@
    }
  
    state.vertical_tab_strip_padding = kZenModeVTSPadding;

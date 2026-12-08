@@ -21,17 +21,17 @@
      instance->StartWatching();
      instance->Reload();
      return true;
-@@ -102,6 +103,10 @@
-       FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
-       base::BindOnce(&OmarchyTheme::ReadFromDisk, paths_),
+@@ -104,6 +105,10 @@
        base::BindOnce(&OmarchyTheme::OnLoaded, weak_factory_.GetWeakPtr()));
-+}
-+
-+void OmarchyTheme::LoadNow() {
-+  OnLoaded(ReadFromDisk(paths_));
  }
  
++void OmarchyTheme::LoadNow() {
++  OnLoaded(ReadFromDisk(paths_));
++}
++
  void OmarchyTheme::StartWatching() {
+   scoped_refptr<base::SequencedTaskRunner> ui_task_runner =
+       base::SequencedTaskRunner::GetCurrentDefault();
 --- a/chrome/browser/omarchy/omarchy_theme_supplier.cc
 +++ b/chrome/browser/omarchy/omarchy_theme_supplier.cc
 @@ -100,6 +100,10 @@
@@ -47,15 +47,15 @@
      // Inactive tab titles, including the vertical sidebar, read as bright text.
 --- a/chrome/browser/resources/settings/settings_shared_lit.css
 +++ b/chrome/browser/resources/settings/settings_shared_lit.css
-@@ -13,7 +13,7 @@
- 
+@@ -14,7 +14,7 @@
  /* Style overrides for Settings Refresh 2026 experiment */
  :host-context([settings-refresh-2026]) {
+   --cr-active-background-color: var(--color-settings-row-background-active);
 -  --cr-card-border-radius: 16px;
 +  --cr-card-border-radius: calc(16px * var(--omarchy-corner-on, 1));
-   --cr-card-background-color: var(--color-settings-section-background);
-   --cr-card-shadow: none;
-   --cr-title-text-color: var(--color-settings-title-text);
+   --cr-hover-background-color: var(--color-settings-row-background-hovered);
+   --cr-section-vertical-padding: 16px;
+   --cr-card-background-color: transparent;
 --- a/chrome/browser/resources/settings/a11y_page/captions_page.css
 +++ b/chrome/browser/resources/settings/a11y_page/captions_page.css
 @@ -21,7 +21,7 @@
@@ -96,48 +96,20 @@
    display: inline-block;
    position: relative;
    vertical-align: baseline;
-@@ -99,7 +99,7 @@
+@@ -99,10 +99,10 @@
  .preview-pill {
    align-items: center;
    background: var(--cr-card-background-color);
--  border-radius: 12px;
-+  border-radius: calc(12px * var(--omarchy-corner-on, 1));
+-  border-end-end-radius: 15px;
++  border-end-end-radius: calc(15px * var(--omarchy-corner-on, 1));
+   border-end-start-radius: 0;
+-  border-start-end-radius: 15px;
+-  border-start-start-radius: 15px;
++  border-start-end-radius: calc(15px * var(--omarchy-corner-on, 1));
++  border-start-start-radius: calc(15px * var(--omarchy-corner-on, 1));
    box-shadow:
        0 1px 3px 0.2px rgba(var(--google-blue-600-rgb), 0.4),
        0 2px 7px 0 rgba(var(--google-blue-600-rgb), 0.4);
---- a/chrome/browser/resources/settings/autofill_page/account_card.html
-+++ b/chrome/browser/resources/settings/autofill_page/account_card.html
-@@ -1,7 +1,7 @@
-     <style include="cr-shared-style settings-shared">
-       #profile-icon {
-         background: center / cover no-repeat;
--        border-radius: 20px;
-+        border-radius: calc(20px * var(--omarchy-corner-on, 1));
-         flex-shrink: 0;
-         height: 40px;
-         width: 40px;
---- a/chrome/browser/resources/settings/autofill_page/category_reference_card.html
-+++ b/chrome/browser/resources/settings/autofill_page/category_reference_card.html
-@@ -24,7 +24,7 @@
-     --cr-button-border-color: transparent;
-     --cr-button-text-color: var(--cr-primary-text-color);
-     --cr-button-height: 36px;
--    border-radius: 4px;
-+    border-radius: calc(4px * var(--omarchy-corner-on, 1));
-     display: flex;
-     justify-content: flex-start;
-     font-size: 12px;
---- a/chrome/browser/resources/settings/autofill_page/contact_info/gmail_otp_disclaimer_dialog.html
-+++ b/chrome/browser/resources/settings/autofill_page/contact_info/gmail_otp_disclaimer_dialog.html
-@@ -1,7 +1,7 @@
- <style include="cr-shared-style settings-shared">
-   cr-dialog {
-     --cr-dialog-body-padding-horizontal: 20px;
--    --cr-dialog-border-radius: 12px;
-+    --cr-dialog-border-radius: calc(12px * var(--omarchy-corner-on, 1));
-     --cr-dialog-button-container-padding-bottom: 20px;
-     --cr-dialog-button-container-padding-horizontal: 20px;
-     --cr-dialog-button-container-padding-top: 24px;
 --- a/chrome/browser/resources/settings/clear_browsing_data_dialog/clear_browsing_data_time_picker.css
 +++ b/chrome/browser/resources/settings/clear_browsing_data_dialog/clear_browsing_data_time_picker.css
 @@ -8,7 +8,7 @@
@@ -160,7 +132,7 @@
    --dbd-container-color: var(--cr-fallback-color-surface3);
 -  --dbd-container-stacked-border-radius: 4px;
 +  --dbd-container-stacked-border-radius: calc(4px * var(--omarchy-corner-on, 1));
-   --dbd-dialog-body-max-height: 400px;
+   --dbd-dialog-body-max-height: 340px;
    --dbd-dialog-max-height: 600px;
    --settings-checkbox-margin-top: 8px;
 --- a/chrome/browser/resources/settings/people_page/people_page.css
@@ -196,26 +168,6 @@
  }
  
  @media (prefers-color-scheme: dark) {
---- a/chrome/browser/resources/settings/settings_menu/settings_menu.html
-+++ b/chrome/browser/resources/settings/settings_menu/settings_menu.html
-@@ -8,7 +8,7 @@
- 
-       :host-context([settings-refresh-2026]) .cr-nav-menu-item {
-         --cr-nav-menu-item-content-height: 20px;
--        border-radius: 100px;
-+        border-radius: calc(100px * var(--omarchy-corner-on, 1));
-         line-height: var(--cr-nav-menu-item-content-height);
-         padding-block: 14px;
-         padding-inline-end: 24px;
-@@ -23,7 +23,7 @@
-       }
- 
-       :host-context([settings-refresh-2026]) .cr-nav-menu-item:focus {
--        border-radius: 100px;
-+        border-radius: calc(100px * var(--omarchy-corner-on, 1));
-       }
- 
-       :host-context([settings-refresh-2026]) .cr-nav-menu-item:focus:not(:focus-visible) {
 --- a/chrome/browser/resources/settings/system_page/browser_shortcuts_page.html
 +++ b/chrome/browser/resources/settings/system_page/browser_shortcuts_page.html
 @@ -28,7 +28,7 @@
@@ -265,7 +217,7 @@
      font-weight: 500;
 --- a/chrome/browser/ui/webui/theme_source.cc
 +++ b/chrome/browser/ui/webui/theme_source.cc
-@@ -490,6 +490,8 @@
+@@ -517,6 +517,8 @@
                              "--cr-input-underline-border-radius"}) {
        base::StrAppend(&css_string, {var, ":0 !important;"});
      }
@@ -274,3 +226,56 @@
    }
  
    css_string.push_back('}');
+--- a/chrome/browser/resources/settings/autofill_page/account_card.css
++++ b/chrome/browser/resources/settings/autofill_page/account_card.css
+@@ -12,7 +12,7 @@
+ 
+ #profile-icon {
+   background: center / cover no-repeat;
+-  border-radius: 20px;
++  border-radius: calc(20px * var(--omarchy-corner-on, 1));
+   flex-shrink: 0;
+   height: 40px;
+   width: 40px;
+--- a/chrome/browser/resources/settings/autofill_page/category_reference_card.css
++++ b/chrome/browser/resources/settings/autofill_page/category_reference_card.css
+@@ -35,7 +35,7 @@
+   --cr-button-border-color: transparent;
+   --cr-button-text-color: var(--cr-primary-text-color);
+   --cr-button-height: 36px;
+-  border-radius: 4px;
++  border-radius: calc(4px * var(--omarchy-corner-on, 1));
+   display: flex;
+   justify-content: flex-start;
+   font-size: 12px;
+--- a/chrome/browser/resources/settings/autofill_page/contact_info/gmail_otp_disclaimer_dialog.css
++++ b/chrome/browser/resources/settings/autofill_page/contact_info/gmail_otp_disclaimer_dialog.css
+@@ -12,7 +12,7 @@
+ 
+ cr-dialog {
+   --cr-dialog-body-padding-horizontal: 20px;
+-  --cr-dialog-border-radius: 12px;
++  --cr-dialog-border-radius: calc(12px * var(--omarchy-corner-on, 1));
+   --cr-dialog-button-container-padding-bottom: 20px;
+   --cr-dialog-button-container-padding-horizontal: 20px;
+   --cr-dialog-button-container-padding-top: 24px;
+--- a/chrome/browser/resources/settings/settings_menu/settings_menu.css
++++ b/chrome/browser/resources/settings/settings_menu/settings_menu.css
+@@ -21,7 +21,7 @@
+ 
+ :host-context([settings-refresh-2026]) .cr-nav-menu-item {
+   --cr-nav-menu-item-content-height: 20px;
+-  border-radius: 100px;
++  border-radius: calc(100px * var(--omarchy-corner-on, 1));
+   line-height: var(--cr-nav-menu-item-content-height);
+   padding-block: 14px;
+   padding-inline-end: 24px;
+@@ -36,7 +36,7 @@
+ }
+ 
+ :host-context([settings-refresh-2026]) .cr-nav-menu-item:focus {
+-  border-radius: 100px;
++  border-radius: calc(100px * var(--omarchy-corner-on, 1));
+ }
+ 
+ :host-context([settings-refresh-2026]) .cr-nav-menu-item:focus:not(:focus-visible) {

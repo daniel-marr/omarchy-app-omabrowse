@@ -56,10 +56,10 @@
  #include "chrome/browser/ui/views/tabs/shared/tab_strip_flat_edge_button.h"
  
 +#include "chrome/browser/omarchy/omarchy_theme.h"
+ #include "chrome/browser/ui/actions/chrome_action_properties.h"
  #include "chrome/browser/ui/color/chrome_color_id.h"
  #include "chrome/browser/ui/layout_constants.h"
- #include "chrome/browser/ui/views/toolbar/toolbar_ink_drop_util.h"
-@@ -76,9 +77,47 @@
+@@ -81,9 +82,47 @@
        GetLayoutConstant(LayoutConstant::kVerticalTabStripComboButtonIconSize));
    SetImageLabelSpacing(kButtonWithLabelPadding);
    SetInsets(gfx::Insets());
@@ -108,7 +108,7 @@
  
  gfx::Size TabStripFlatEdgeButton::CalculatePreferredSize(
      const views::SizeBounds& available_size) const {
-@@ -299,6 +338,11 @@
+@@ -307,6 +346,11 @@
  }
  
  ui::ColorId TabStripFlatEdgeButton::GetForegroundColor() const {

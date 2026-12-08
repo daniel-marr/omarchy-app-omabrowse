@@ -1,18 +1,3 @@
---- a/chrome/app/chromium_strings.grd
-+++ b/chrome/app/chromium_strings.grd
-@@ -511,10 +511,10 @@
-         </then>
-         <else>
-           <message name="IDS_ABOUT_VERSION_COMPANY_NAME" desc="Company name on the about pages">
--            The Helium Authors
-+            The OmaBrowse Authors
-           </message>
-           <message name="IDS_ABOUT_VERSION_COPYRIGHT" desc="Copyright information on the about pages">
--            Copyright <ph name="YEAR">{0,date,y}<ex>2016</ex></ph> The Helium Authors. All rights reserved.
-+            Copyright <ph name="YEAR">{0,date,y}<ex>2016</ex></ph> The OmaBrowse Authors. All rights reserved.
-           </message>
-         </else>
-       </if>
 --- a/components/components_chromium_strings.grd
 +++ b/components/components_chromium_strings.grd
 @@ -274,16 +274,16 @@
@@ -37,7 +22,7 @@
  
 --- a/chrome/app/settings_strings.grdp
 +++ b/chrome/app/settings_strings.grdp
-@@ -1702,7 +1702,7 @@
+@@ -1790,7 +1790,7 @@
        Allow connecting to OmaBrowse services
      </message>
      <message name="IDS_SETTINGS_HELIUM_SERVICES_TOGGLE_DESCRIPTION" desc="Description of the toggle for enabling/disabling of all OmaBrowse services">
@@ -46,7 +31,7 @@
      </message>
      <message name="IDS_SETTINGS_HELIUM_SERVICES_EXT_PROXY_TOGGLE" desc="Toggle for enabling/disabling of downloading and proxying extensions">
        Allow extension downloads and updates
-@@ -1748,7 +1748,7 @@
+@@ -1854,7 +1854,7 @@
        Route through a self-hosted services instance
      </message>
      <message name="IDS_SETTINGS_HELIUM_SERVICES_OVERRIDE_DESCRIPTION" desc="Description of the text input for overriding the OmaBrowse services server">

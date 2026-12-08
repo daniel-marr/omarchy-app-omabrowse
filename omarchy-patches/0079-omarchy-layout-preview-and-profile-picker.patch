@@ -16,7 +16,7 @@
  #include "base/strings/string_split.h"
  #include "base/strings/string_util.h"
  #include "base/strings/stringprintf.h"
-@@ -499,6 +501,29 @@
+@@ -526,6 +528,29 @@
      base::StrAppend(&css_string,
                      {"--omarchy-theme-row:block;--omarchy-stock-row:none;"});
    }
@@ -46,19 +46,21 @@
  
    css_string.push_back('}');
    return css_string;
-@@ -522,8 +547,10 @@
- #else
-   const auto* theme_service =
-       ThemeServiceFactory::GetForProfile(profile_->GetOriginalProfile());
--  bool is_grayscale = theme_service->GetIsGrayscale();
--  bool is_baseline = theme_service->GetIsBaseline();
-+  // The profile picker runs on the system profile, which has no theme
-+  // service; it takes the baseline colours.
-+  bool is_grayscale = theme_service && theme_service->GetIsGrayscale();
-+  bool is_baseline = !theme_service || theme_service->GetIsBaseline();
+@@ -549,8 +574,12 @@
+   if (Profile* profile = GetProfileForRequest(wc_getter)) {
+     const auto* theme_service =
+         ThemeServiceFactory::GetForProfile(profile->GetOriginalProfile());
+-    is_grayscale = theme_service->GetIsGrayscale();
+-    is_baseline = theme_service->GetIsBaseline();
++    // The profile picker runs on the system profile, which has no theme
++    // service; it keeps the baseline colours.
++    if (theme_service) {
++      is_grayscale = theme_service->GetIsGrayscale();
++      is_baseline = theme_service->GetIsBaseline();
++    }
+   }
  #endif
  
-   std::optional<std::string> css_content =
 --- a/chrome/browser/resources/settings/appearance_page/appearance_layout_page.css
 +++ b/chrome/browser/resources/settings/appearance_page/appearance_layout_page.css
 @@ -41,7 +41,8 @@
@@ -121,7 +123,7 @@
  #include "build/buildflag.h"
  #include "chrome/browser/browser_process.h"
  #include "chrome/browser/enterprise/browser_management/management_identity.h"
-@@ -195,6 +196,16 @@
+@@ -194,6 +195,16 @@
  
    html_source->AddString("managedDeviceDisclaimer",
                           GetManagedDeviceDisclaimer());

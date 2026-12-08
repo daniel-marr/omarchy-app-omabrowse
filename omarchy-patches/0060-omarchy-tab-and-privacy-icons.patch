@@ -119,14 +119,14 @@
 +LINE_TO, 22, 22,
 +LINE_TO, 14, 22,
 +CLOSE,
---- a/chrome/browser/resources/settings/settings_menu/settings_menu.html
-+++ b/chrome/browser/resources/settings/settings_menu/settings_menu.html
-@@ -108,7 +108,7 @@
-         <a role="menuitem" id="privacy" href="/privacy"
-             hidden="[[!pageVisibility_.privacy]]"
-             class="cr-nav-menu-item">
--          <cr-icon icon="settings:security"></cr-icon>
-+          <cr-icon icon="cr:chrome-product"></cr-icon>
-           <span class="menu-label">$i18n{privacyPageTitle}</span>
-           <cr-ripple></cr-ripple>
-         </a>
+--- a/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
++++ b/chrome/browser/resources/settings/settings_menu/settings_menu.html.ts
+@@ -45,7 +45,7 @@
+     <a role="menuitem" id="privacy" href="/privacy"
+         ?hidden="${this.shouldHideMenuItem_(this.pageVisibility_?.privacy)}"
+         class="cr-nav-menu-item">
+-      <cr-icon icon="settings:security"></cr-icon>
++      <cr-icon icon="cr:chrome-product"></cr-icon>
+       <span class="menu-label">$i18n{privacyPageTitle}</span>
+       <cr-ripple></cr-ripple>
+     </a>

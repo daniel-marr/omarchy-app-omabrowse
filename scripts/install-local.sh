@@ -16,20 +16,9 @@ out=${1:-$here/build/src/out/Default}
 # finds its files from the executable's directory, not its name.
 binary="OmaBrowse"
 
-# Runtime files, matching the list scripts/package.sh uses.
-files="chrome_100_percent.pak
-chrome_200_percent.pak
-helium_crashpad_handler
-chromedriver
-icudtl.dat
-libEGL.so
-libGLESv2.so
-libvk_swiftshader.so
-libvulkan.so.1
-product_logo_256.png
-resources.pak
-v8_context_snapshot.bin
-vk_swiftshader_icd.json"
+# Runtime files: the same list scripts/package.sh ships, minus the browser
+# binary itself, which is copied under its own name below.
+files=$(grep -v -x -e helium -e '' "$here/package/runtime-files.txt")
 
 # Each install goes into its own versioned directory and $prefix becomes a
 # symlink to it. A running OmaBrowse (including other apps' embedded copies)
@@ -40,7 +29,11 @@ version_dir="$prefix-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$version_dir/locales" "$bin_dir" "$apps_dir"
 cp "$out/helium" "$version_dir/$binary"
 for f in $files; do
-    cp -r "$out/$f" "$version_dir/"
+    if [ -e "$out/$f" ]; then
+        cp -r "$out/$f" "$version_dir/"
+    else
+        echo "warning: $f is not in $out, skipped" >&2
+    fi
 done
 cp "$out"/locales/*.pak "$version_dir/locales/"
 (cd "$version_dir" && ln -sf "$binary" chrome)

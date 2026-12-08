@@ -63,7 +63,7 @@
  #endif  // COMPONENTS_CRASH_CORE_APP_CLIENT_UPLOAD_INFO_H_
 --- a/components/crash/core/app/crash_reporter_client.cc
 +++ b/components/crash/core/app/crash_reporter_client.cc
-@@ -153,11 +153,9 @@
+@@ -155,11 +155,9 @@
    }
  #endif
  

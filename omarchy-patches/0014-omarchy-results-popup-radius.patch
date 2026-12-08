@@ -1,6 +1,6 @@
 --- a/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.h
 +++ b/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.h
-@@ -87,6 +87,8 @@
+@@ -99,6 +99,8 @@
    // True when the WebUI paints the popup's background, rounded corners and
    // drop shadow instead of this frame. Determined at construction.
    bool draw_shadow_in_webui_ = false;
@@ -11,15 +11,15 @@
  #endif  // CHROME_BROWSER_UI_VIEWS_OMNIBOX_ROUNDED_OMNIBOX_RESULTS_FRAME_H_
 --- a/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.cc
 +++ b/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.cc
-@@ -12,6 +12,7 @@
+@@ -13,6 +13,7 @@
  #include "build/build_config.h"
  #include "chrome/browser/themes/theme_service.h"
  #include "chrome/browser/ui/color/chrome_color_id.h"
 +#include "chrome/browser/omarchy/omarchy_theme.h"
  #include "chrome/browser/ui/layout_constants.h"
- #include "chrome/common/pref_names.h"
- #include "chrome/browser/ui/views/frame/browser_view.h"
-@@ -235,7 +236,19 @@
+ #include "chrome/browser/ui/ui_features.h"
+ #include "chrome/browser/ui/views/chrome_layout_provider.h"
+@@ -238,7 +239,19 @@
      LocationBar* location_bar,
      bool forward_mouse_events)
      : contents_(contents), forward_mouse_events_(forward_mouse_events) {
@@ -40,10 +40,10 @@
    auto* webui_content = GetOmniboxPopupWebUIBaseContent();
    // When the page paints the popup's shadow, this frame must not paint a
    // background, rounded corners or a shadow: the renderer draws all of them,
-@@ -361,9 +374,7 @@
+@@ -366,9 +379,7 @@
  void RoundedOmniboxResultsFrame::SetElevation(int elevation) {
    int corner_radius = views::LayoutProvider::Get()->GetCornerRadiusMetric(
-       views::ShapeContextTokens::kOmniboxExpandedRadius);
+       ChromeShapeContextTokens::kOmniboxExpandedRadius);
 -  // The rounded search box setting also squares the results dropdown.
 -  if (browser_view_ && !browser_view_->GetProfile()->GetPrefs()->GetBoolean(
 -                           prefs::kHeliumRoundedOmnibox)) {

@@ -1,6 +1,6 @@
 --- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
 +++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
-@@ -218,6 +218,20 @@
+@@ -222,6 +222,20 @@
    return !web_app::AppBrowserController::IsWebApp(browser) &&
           browser->GetType() != BrowserWindowInterface::Type::TYPE_DEVTOOLS;
  }
@@ -21,7 +21,7 @@
  }  // namespace
  
  using content::WebContents;
-@@ -275,9 +289,10 @@
+@@ -291,9 +305,10 @@
          }));
      views::FocusRing::Get(this)->SetOutsetFocusRingDisabled(true);
  

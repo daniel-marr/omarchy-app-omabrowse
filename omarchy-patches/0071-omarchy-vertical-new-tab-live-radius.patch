@@ -12,7 +12,7 @@
  #endif  // CHROME_BROWSER_UI_VIEWS_TABS_VERTICAL_VERTICAL_NEW_TAB_BUTTON_H_
 --- a/chrome/browser/ui/views/tabs/vertical/vertical_new_tab_button.cc
 +++ b/chrome/browser/ui/views/tabs/vertical/vertical_new_tab_button.cc
-@@ -37,5 +37,12 @@
+@@ -40,5 +40,12 @@
  
  VerticalNewTabButton::~VerticalNewTabButton() = default;
  

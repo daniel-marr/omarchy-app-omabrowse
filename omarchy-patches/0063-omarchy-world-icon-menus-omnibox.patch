@@ -1,6 +1,6 @@
 --- a/chrome/browser/ui/browser_actions.cc
 +++ b/chrome/browser/ui/browser_actions.cc
-@@ -3909,9 +3909,7 @@
+@@ -4099,9 +4099,7 @@
            .SetText(
                l10n_util::GetStringUTF16(IDS_SET_BROWSER_AS_DEFAULT_MENU_ITEM))
            .SetImage(ui::ImageModel::FromVectorIcon(
@@ -11,19 +11,19 @@
                ui::kColorMenuIconOnEmphasizedBackground))
            .SetProperty(views::kElementIdentifierKey,
                         AppMenuModel::kSetBrowserAsDefaultMenuItem)
-@@ -4445,7 +4443,7 @@
-                 bwi),
-             kActionChromeEnterpriseReleaseNotes,
-             IDS_CHROME_ENTERPRISE_RELEASE_NOTES,
--            IDS_CHROME_ENTERPRISE_RELEASE_NOTES, omnibox::kChromeProductIcon,
-+            IDS_CHROME_ENTERPRISE_RELEASE_NOTES, omnibox::kOmabrowseWorldIcon,
-             /*is_pinnable=*/false)
-             .Build());
-   }
+@@ -4744,7 +4742,7 @@
+               bwi),
+           kActionChromeEnterpriseReleaseNotes,
+           IDS_CHROME_ENTERPRISE_RELEASE_NOTES,
+-          IDS_CHROME_ENTERPRISE_RELEASE_NOTES, omnibox::kChromeProductIcon,
++          IDS_CHROME_ENTERPRISE_RELEASE_NOTES, omnibox::kOmabrowseWorldIcon,
+           /*is_pinnable=*/false)
+ #if BUILDFLAG(IS_LINUX)
+           .SetVisible(enterprise_util::IsBrowserManaged(profile))
 --- a/chrome/browser/ui/toolbar/app_menu_model.cc
 +++ b/chrome/browser/ui/toolbar/app_menu_model.cc
-@@ -2102,7 +2102,7 @@
-         base::FeatureList::IsEnabled(features::kEnterpriseReleaseNotes)) {
+@@ -2223,7 +2223,7 @@
+     if (enterprise_util::IsBrowserManaged(browser_->GetProfile())) {
        AddItemWithStringIdAndVectorIcon(
            this, IDC_CHROME_ENTERPRISE_RELEASE_NOTES,
 -          IDS_CHROME_ENTERPRISE_RELEASE_NOTES, omnibox::kChromeProductIcon);
@@ -31,7 +31,7 @@
      }
  #endif  // BUILDFLAG(IS_LINUX)
    }
-@@ -2204,7 +2204,7 @@
+@@ -2347,7 +2347,7 @@
    }
  
    const auto update_icon = ui::ImageModel::FromVectorIcon(
@@ -50,7 +50,7 @@
  #include "components/vector_icons/vector_icons.h"
  #include "components/webapps/browser/installable/installable_metrics.h"
  #include "content/public/common/content_features.h"
-@@ -208,8 +209,7 @@
+@@ -210,8 +211,7 @@
    if (ShouldAllowOpenInChrome(browser())) {
      AddItemWithStringIdAndVectorIcon(
          this, IDC_OPEN_IN_CHROME, IDS_OPEN_IN_CHROME,
@@ -62,7 +62,7 @@
  #if BUILDFLAG(IS_CHROMEOS)
 --- a/chrome/browser/ui/webui/cr_components/searchbox/searchbox_handler.cc
 +++ b/chrome/browser/ui/webui/cr_components/searchbox/searchbox_handler.cc
-@@ -672,9 +672,7 @@
+@@ -764,9 +764,7 @@
                                 ? omnibox::kPublicIcon.name
                                 : omnibox::kPageChromeRefreshOldIcon.name)) {
      resource_name = kPageIconResourceName;
@@ -71,11 +71,11 @@
 -                               : omnibox::kProductChromeRefreshOldIcon.name)) {
 +  } else if (icon.name == omnibox::kOmabrowseWorldIcon.name) {
      resource_name = kPedalsIconResourceName;
-   } else if (icon.name == omnibox::kReplyRotated180CustomIcon.name) {
-     resource_name = searchbox_internal::kReplyRotated180IconResourceName;
+   } else if (icon.name == omnibox::kPromptSuggestionIcon.name) {
+     resource_name = kPromptSuggestionIconResourceName;
 --- a/components/omnibox/browser/actions/omnibox_action.cc
 +++ b/components/omnibox/browser/actions/omnibox_action.cc
-@@ -110,9 +110,7 @@
+@@ -111,9 +111,7 @@
  #if defined(SUPPORT_PEDALS_VECTOR_ICONS)
  const gfx::VectorIcon& OmniboxAction::GetVectorIcon() const {
    // TODO(tommycli): Replace with real icon.
@@ -88,7 +88,7 @@
  
 --- a/components/omnibox/browser/actions/omnibox_pedal.cc
 +++ b/components/omnibox/browser/actions/omnibox_pedal.cc
-@@ -253,9 +253,7 @@
+@@ -252,9 +252,7 @@
  #if defined(SUPPORT_PEDALS_VECTOR_ICONS)
  // static
  const gfx::VectorIcon& OmniboxPedal::GetDefaultVectorIcon() {
@@ -101,7 +101,7 @@
  const gfx::VectorIcon& OmniboxPedal::GetVectorIcon() const {
 --- a/components/omnibox/browser/autocomplete_match.cc
 +++ b/components/omnibox/browser/autocomplete_match.cc
-@@ -695,9 +695,7 @@
+@@ -749,9 +749,7 @@
        if (turl) {
          return searchbox::GetKeywordVectorIcon(*turl);
        }
@@ -114,7 +114,7 @@
        if (turl && turl->featured_by_policy()) {
 --- a/components/omnibox/browser/searchbox_utils.cc
 +++ b/components/omnibox/browser/searchbox_utils.cc
-@@ -594,9 +594,7 @@
+@@ -595,9 +595,7 @@
                   ? vector_icons::kHistoryIcon
                   : vector_icons::kHistoryChromeRefreshOldIcon;
      case StarterPackId::kTabs:

@@ -1,6 +1,6 @@
 --- a/components/omnibox/browser/BUILD.gn
 +++ b/components/omnibox/browser/BUILD.gn
-@@ -65,6 +65,7 @@
+@@ -69,6 +69,7 @@
      "extension_app_old.icon",
      "extension_filled.icon",
      "find_in_page.icon",
@@ -10,7 +10,7 @@
      "http_old.icon",
 --- a/chrome/browser/ui/toolbar/app_menu_model.cc
 +++ b/chrome/browser/ui/toolbar/app_menu_model.cc
-@@ -2168,11 +2168,8 @@
+@@ -2311,11 +2311,8 @@
      AddItemWithIcon(
          IDC_SET_BROWSER_AS_DEFAULT,
          l10n_util::GetStringUTF16(IDS_SET_BROWSER_AS_DEFAULT_MENU_ITEM),
@@ -24,7 +24,7 @@
      SetElementIdentifierAt(GetItemCount() - 1,
                             AppMenuModel::kSetBrowserAsDefaultMenuItem);
      return true;
---- /dev/null
+--- a/components/omnibox/browser/vector_icons/omabrowse_world.icon
 +++ b/components/omnibox/browser/vector_icons/omabrowse_world.icon
 @@ -0,0 +1,96 @@
 +// Copyright 2026 The Helium Authors

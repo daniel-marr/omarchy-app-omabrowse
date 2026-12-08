@@ -1,6 +1,6 @@
 --- a/chrome/browser/omarchy/omarchy_theme.h
 +++ b/chrome/browser/omarchy/omarchy_theme.h
-@@ -9,13 +9,17 @@
+@@ -9,14 +9,18 @@
  
  #include "base/files/file_path.h"
  #include "base/functional/callback.h"
@@ -14,11 +14,12 @@
  #include "chrome/browser/omarchy/omarchy_theme_parse.h"
  
  namespace omarchy {
-+
-+class ThemeWatch;
  
++class ThemeWatch;
++
  // The active Omarchy theme as Helium sees it: its palette and corner radius.
  // Reads files from Omarchy's state and config directories. Nothing is written
+ // to a profile, so removing the browser also removes the theme.
 @@ -30,13 +34,15 @@
  
    // Paths are injectable for tests. Use the defaults in production.
@@ -36,7 +37,7 @@
    static OmarchyTheme* GetInstance();
  
    // Test constructor. Does not read anything until Reload() is called.
-@@ -49,8 +55,14 @@
+@@ -49,9 +55,15 @@
    void RemoveObserver(Observer* observer);
  
    // Re-reads the files on a background task. Observers are notified on the UI
@@ -44,14 +45,15 @@
 +  // thread when the result differs from the current state. Call on the UI
 +  // thread.
    void Reload();
-+
+ 
 +  // Watches the current theme directory and the user's looknfeel.lua. A change
 +  // schedules a Reload() after a short quiet period, so one theme switch, which
 +  // touches several files, reloads once. Call on the UI thread.
 +  void StartWatching();
- 
++
    // True once a colours file has parsed. Until then Helium behaves like stock.
    bool has_theme() const { return has_theme_; }
+   const ThemeColors& colors() const { return colors_; }
 @@ -66,12 +78,19 @@
  
    static Loaded ReadFromDisk(Paths paths);
@@ -74,7 +76,7 @@
  
 --- a/chrome/browser/omarchy/omarchy_theme.cc
 +++ b/chrome/browser/omarchy/omarchy_theme.cc
-@@ -6,15 +6,21 @@
+@@ -6,16 +6,22 @@
  
  #include <utility>
  
@@ -90,13 +92,14 @@
  
  namespace omarchy {
  namespace {
-+
+ 
 +// How long to wait after the last change before reloading. A theme switch
 +// removes and renames several files, so this collapses them into one reload.
 +constexpr base::TimeDelta kReloadDebounce = base::Milliseconds(200);
- 
++
  // Omarchy's own file, read the same way as helium-theme-gen. The file is
  // missing on machines without Omarchy, so a read failure is not an error.
+ std::optional<std::string> ReadOptional(const base::FilePath& path) {
 @@ -28,10 +34,36 @@
  
  }  // namespace
@@ -149,12 +152,10 @@
    return instance.get();
  }
  
-@@ -64,6 +102,42 @@
-       FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
-       base::BindOnce(&OmarchyTheme::ReadFromDisk, paths_),
+@@ -66,6 +104,42 @@
        base::BindOnce(&OmarchyTheme::OnLoaded, weak_factory_.GetWeakPtr()));
-+}
-+
+ }
+ 
 +void OmarchyTheme::StartWatching() {
 +  scoped_refptr<base::SequencedTaskRunner> ui_task_runner =
 +      base::SequencedTaskRunner::GetCurrentDefault();
@@ -189,9 +190,11 @@
 +  debounce_timer_.Start(FROM_HERE, kReloadDebounce,
 +                        base::BindOnce(&OmarchyTheme::Reload,
 +                                       base::Unretained(this)));
- }
- 
++}
++
  // static
+ OmarchyTheme::Loaded OmarchyTheme::ReadFromDisk(Paths paths) {
+   Loaded loaded;
 --- a/chrome/browser/omarchy/omarchy_theme_unittest.cc
 +++ b/chrome/browser/omarchy/omarchy_theme_unittest.cc
 @@ -6,6 +6,8 @@

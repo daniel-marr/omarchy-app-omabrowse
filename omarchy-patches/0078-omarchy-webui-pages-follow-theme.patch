@@ -70,7 +70,7 @@
  
    // The active tab takes the accent, with its title, close button and alert
    // icons inverted to whichever of the frame colour and the text colour reads
-@@ -265,6 +287,69 @@
+@@ -266,6 +288,69 @@
      mixer[kColorOmniboxChipBlockedActivityIndicatorForeground] = {
          *bright_foreground_};
    }

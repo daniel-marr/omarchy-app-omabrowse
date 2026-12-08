@@ -8,7 +8,7 @@
  #include "chrome/browser/ui/tabs/tab_style.h"
  
  #include <array>
-@@ -100,10 +101,13 @@
+@@ -116,10 +117,13 @@
  }
  
  int TabStyle::GetTopCornerRadius() const {

@@ -1,4 +1,4 @@
---- /dev/null
+--- a/chrome/browser/omarchy/omarchy_site_theme_tab_helper.h
 +++ b/chrome/browser/omarchy/omarchy_site_theme_tab_helper.h
 @@ -0,0 +1,73 @@
 +// Copyright 2025 The OmaBrowse Authors
@@ -74,7 +74,7 @@
 +}  // namespace omarchy
 +
 +#endif  // CHROME_BROWSER_OMARCHY_OMARCHY_SITE_THEME_TAB_HELPER_H_
---- /dev/null
+--- a/chrome/browser/omarchy/omarchy_site_theme_tab_helper.cc
 +++ b/chrome/browser/omarchy/omarchy_site_theme_tab_helper.cc
 @@ -0,0 +1,265 @@
 +// Copyright 2025 The OmaBrowse Authors
@@ -436,7 +436,7 @@
  }  // namespace omarchy
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
-@@ -870,6 +870,7 @@
+@@ -1051,6 +1051,7 @@
      "intranet_redirect_detector.cc",
      "memory_details.cc",
      "net_benchmarking.cc",
@@ -444,28 +444,9 @@
      "omarchy/omarchy_theme.cc",
      "omarchy/omarchy_theme_bridge.cc",
      "omarchy/omarchy_theme_parse.cc",
---- a/chrome/browser/ui/tab_helpers.cc
-+++ b/chrome/browser/ui/tab_helpers.cc
-@@ -66,6 +66,7 @@
- #include "chrome/browser/task_manager/web_contents_tags.h"
- #include "chrome/browser/translate/chrome_translate_client.h"
- #include "chrome/browser/trusted_vault/trusted_vault_encryption_keys_tab_helper.h"
-+#include "chrome/browser/omarchy/omarchy_site_theme_tab_helper.h"
- #include "chrome/browser/ui/autofill/autofill_client_provider.h"
- #include "chrome/browser/ui/autofill/autofill_client_provider_factory.h"
- #include "chrome/browser/ui/find_bar/find_bar_state.h"
-@@ -265,6 +266,8 @@
-   // may want to register as a ZoomObserver with it.
-   zoom::ZoomController::CreateForWebContents(web_contents);
- 
-+  omarchy::OmarchySiteThemeTabHelper::CreateForWebContents(web_contents);
-+
-   // infobars::ContentInfoBarManager comes before common tab helpers since
-   // ChromeSubresourceFilterClient has it as a dependency.
-   infobars::ContentInfoBarManager::CreateForWebContents(web_contents);
 --- a/chrome/common/pref_names.h
 +++ b/chrome/common/pref_names.h
-@@ -628,6 +628,11 @@
+@@ -521,6 +521,11 @@
  inline constexpr char kOmarchyForceRoundedCorners[] =
      "omarchy.force_rounded_corners";
  
@@ -479,7 +460,7 @@
  inline constexpr char kHeliumNativeFrameMaterials[] =
 --- a/chrome/browser/ui/browser_ui_prefs.cc
 +++ b/chrome/browser/ui/browser_ui_prefs.cc
-@@ -136,6 +136,7 @@
+@@ -141,6 +141,7 @@
  
    registry->RegisterBooleanPref(prefs::kHeliumRoundedFrame, true);
    registry->RegisterBooleanPref(prefs::kOmarchyForceRoundedCorners, false);
@@ -489,7 +470,7 @@
  
 --- a/chrome/browser/extensions/api/settings_private/prefs_util.cc
 +++ b/chrome/browser/extensions/api/settings_private/prefs_util.cc
-@@ -328,6 +328,8 @@
+@@ -334,6 +334,8 @@
        settings_api::PrefType::kBoolean;
    (*s_allowlist)[::prefs::kOmarchyForceRoundedCorners] =
        settings_api::PrefType::kBoolean;
@@ -500,32 +481,32 @@
    (*s_allowlist)[contextual_search::kDriveConsentState] =
 --- a/chrome/app/settings_strings.grdp
 +++ b/chrome/app/settings_strings.grdp
-@@ -381,6 +381,9 @@
+@@ -452,6 +452,9 @@
      <message name="IDS_SETTINGS_ALLOW_SPLIT_VIEW_DRAG_AND_DROP" desc="Label for the checkbox which enables or disables drag and drop for split view.">
-       Allow split view drag-and-drop on left or right edge of window
+       Allow split view drag-and-drop on left, right, or bottom edge of window
      </message>
 +    <message name="IDS_SETTINGS_OMARCHY_SITE_THEME_FOLLOW" desc="Label for the toggle which makes omarchy.org and omabrowse.com follow the Omarchy desktop theme.">
 +      Make omarchy.org and omabrowse.com follow the desktop theme
 +    </message>
-     <message name="IDS_SETTINGS_ALLOW_SPLIT_VIEW_DRAG_AND_DROP_HORIZONTAL" desc="Label for the checkbox which enables or disables drag and drop for split view when top/bottom splits is enabled.">
-       Allow split view drag-and-drop on left, right, or bottom edge of window
+     <message name="IDS_SETTINGS_SHOW_TAB_GROUPS_IN_BOOKMARKS_BAR" desc="Label for the checkbox which enables or disables showing saved tab groups in bookmarks bar.">
+       Show tab groups in bookmarks bar
      </message>
 --- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 +++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-@@ -648,6 +648,7 @@
+@@ -640,6 +640,7 @@
         IDS_SETTINGS_VERTICAL_TABS_EXPAND_ON_HOVER},
        {"allowSplitViewDragAndDrop",
         IDS_SETTINGS_ALLOW_SPLIT_VIEW_DRAG_AND_DROP},
 +      {"omarchySiteThemeFollow", IDS_SETTINGS_OMARCHY_SITE_THEME_FOLLOW},
-       {"allowSplitViewDragAndDropHorizontal",
-        IDS_SETTINGS_ALLOW_SPLIT_VIEW_DRAG_AND_DROP_HORIZONTAL},
        {"showTabGroupsInBookmarksBar",
+        IDS_SETTINGS_SHOW_TAB_GROUPS_IN_BOOKMARKS_BAR},
+       {"autoPinNewTabGroups", IDS_SETTINGS_AUTO_PIN_NEW_TAB_GROUPS_HELIUM},
 --- a/chrome/browser/resources/settings/appearance_page/appearance_behavior_page.html
 +++ b/chrome/browser/resources/settings/appearance_page/appearance_behavior_page.html
-@@ -36,4 +36,13 @@
-       label="$i18n{allowSplitViewDragAndDrop}">
+@@ -41,5 +41,13 @@
+       label="$i18n{keepPins}"
+       sub-label="$i18n{keepPinsDescription}">
    </settings-toggle-button>
- 
 +  <!-- Shown only with an Omarchy theme: chrome://theme/colors.css sets the
 +       variable then. -->
 +  <div id="omarchySiteThemeRow" style="display: var(--omarchy-theme-row, none)">
@@ -534,5 +515,33 @@
 +        label="$i18n{omarchySiteThemeFollow}">
 +    </settings-toggle-button>
 +  </div>
-+
+ 
  </settings-section>
+--- a/chrome/browser/ui/tabs/tab_features.cc
++++ b/chrome/browser/ui/tabs/tab_features.cc
+@@ -120,6 +120,7 @@
+ #include "chrome/browser/themes/theme_service_factory.h"
+ #include "chrome/browser/translate/chrome_translate_client.h"
+ #include "chrome/browser/trusted_vault/trusted_vault_encryption_keys_tab_helper.h"
++#include "chrome/browser/omarchy/omarchy_site_theme_tab_helper.h"
+ #include "chrome/browser/ui/actions/chrome_action_id.h"
+ #include "chrome/browser/ui/autofill/autofill_client_provider.h"
+ #include "chrome/browser/ui/autofill/autofill_client_provider_factory.h"
+@@ -442,6 +443,8 @@
+ 
+   zoom::ZoomController::CreateForWebContents(tab.GetContents());
+ 
++  omarchy::OmarchySiteThemeTabHelper::CreateForWebContents(tab.GetContents());
++
+   infobars::ContentInfoBarManager::CreateForWebContents(tab.GetContents());
+ 
+   autofill::AutofillClientProvider& autofill_client_provider =
+@@ -1532,6 +1535,8 @@
+ 
+   zoom::ZoomController::CreateForWebContents(new_contents);
+ 
++  omarchy::OmarchySiteThemeTabHelper::CreateForWebContents(new_contents);
++
+   infobars::ContentInfoBarManager::CreateForWebContents(new_contents);
+ 
+   autofill::AutofillClientProvider& autofill_client_provider =

@@ -11,24 +11,7 @@
      Refresh Networks
 --- a/chrome/app/generated_resources.grd
 +++ b/chrome/app/generated_resources.grd
-@@ -9096,13 +9096,13 @@
- 
-       <!-- Extensions NTP Middle Slot Promo -->
-       <message name="IDS_EXTENSIONS_PROMO_PERFORMANCE">
--        Web browsing should be fast. Take a moment to <ph name="BEGIN_LINK">&lt;a href="helium://extensions"&gt;</ph>check your extensions<ph name="END_LINK">&lt;/a&gt;</ph> now.
-+        Web browsing should be fast. Take a moment to <ph name="BEGIN_LINK">&lt;a href="omabrowse://extensions"&gt;</ph>check your extensions<ph name="END_LINK">&lt;/a&gt;</ph> now.
-       </message>
-       <message name="IDS_EXTENSIONS_PROMO_PRIVACY">
--        Safety matters. Take a moment and <ph name="BEGIN_LINK">&lt;a href="helium://extensions"&gt;</ph>check your extensions now<ph name="END_LINK">&lt;/a&gt;</ph>
-+        Safety matters. Take a moment and <ph name="BEGIN_LINK">&lt;a href="omabrowse://extensions"&gt;</ph>check your extensions now<ph name="END_LINK">&lt;/a&gt;</ph>
-       </message>
-       <message name="IDS_EXTENSIONS_PROMO_NEUTRAL">
--        Got extensions? <ph name="BEGIN_LINK">&lt;a href="helium://extensions"&gt;</ph>Manage your extensions<ph name="END_LINK">&lt;/a&gt;</ph> in one easy place.
-+        Got extensions? <ph name="BEGIN_LINK">&lt;a href="omabrowse://extensions"&gt;</ph>Manage your extensions<ph name="END_LINK">&lt;/a&gt;</ph> in one easy place.
-       </message>
- 
-       <!-- New Tab Footer -->
-@@ -17162,10 +17162,10 @@
+@@ -15977,10 +15977,10 @@
          Device Log
        </message>
        <message name="IDS_DEVICE_AUTO_REFRESH" desc="Instructions for how to auto-refresh the page">
@@ -43,7 +26,7 @@
          Refresh
 --- a/chrome/app/os_settings_strings.grdp
 +++ b/chrome/app/os_settings_strings.grdp
-@@ -4283,7 +4283,7 @@
+@@ -1692,7 +1692,7 @@
      End User License Agreement
    </message>
    <message name="IDS_SETTINGS_PRINTING_CUPS_EULA_NOTICE_HEADER" desc="The message shown to users if a printer has a EULA agreement attached to it.">
@@ -67,7 +50,7 @@
      {COUNT, plural,
 --- a/chrome/app/settings_strings.grdp
 +++ b/chrome/app/settings_strings.grdp
-@@ -1661,7 +1661,7 @@
+@@ -1749,7 +1749,7 @@
        </message>
      </if>
  
@@ -89,7 +72,7 @@
  
 --- a/chrome/browser/ui/android/strings/android_chrome_strings.grd
 +++ b/chrome/browser/ui/android/strings/android_chrome_strings.grd
-@@ -2205,7 +2205,7 @@
+@@ -2280,7 +2280,7 @@
          Open source licenses
        </message>
        <message name="IDS_OPEN_SOURCE_LICENSE_URL" desc="URL for open source license" translateable="false">
@@ -184,7 +167,7 @@
    } else {
 --- a/components/policy_strings.grdp
 +++ b/components/policy_strings.grdp
-@@ -952,7 +952,7 @@
+@@ -970,7 +970,7 @@
      Preset
    </message>
    <message name="IDS_LOCAL_TEST_POLICIES_ENABLED" desc="Text for banner warning user of test policies being applied">
@@ -195,7 +178,7 @@
      Custom
 --- a/components/url_formatter/url_fixer.cc
 +++ b/components/url_formatter/url_fixer.cc
-@@ -39,7 +39,7 @@
+@@ -40,7 +40,7 @@
  
  // Hardcode these constants to avoid dependences on //chrome and //content.
  const char kChromeUIScheme[] = "chrome";
@@ -217,7 +200,7 @@
  inline constexpr char kViewSourceScheme[] = "view-source";
 --- a/ui/strings/ui_strings.grd
 +++ b/ui/strings/ui_strings.grd
-@@ -1080,7 +1080,7 @@
+@@ -1071,7 +1071,7 @@
          Turn on an extension in Incognito:
        </message>
        <message name="IDS_INCOGNITO_NAVIGATION_INSTRUCTIONS_STEP_1" desc="First step from the instruction to enable an extension in Incognito mode">

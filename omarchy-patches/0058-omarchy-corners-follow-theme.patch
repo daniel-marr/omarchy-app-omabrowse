@@ -124,7 +124,7 @@
  TEST_F(OmarchyThemeTest, UserLooknfeelOverridesThemeRadius) {
 --- a/chrome/common/pref_names.h
 +++ b/chrome/common/pref_names.h
-@@ -622,6 +622,12 @@
+@@ -515,6 +515,12 @@
  // frame.
  inline constexpr char kHeliumRoundedFrame[] = "helium.browser.rounded_frame";
  
@@ -139,7 +139,7 @@
  inline constexpr char kHeliumNativeFrameMaterials[] =
 --- a/chrome/browser/ui/browser_ui_prefs.cc
 +++ b/chrome/browser/ui/browser_ui_prefs.cc
-@@ -135,6 +135,7 @@
+@@ -140,6 +140,7 @@
    registry->RegisterBooleanPref(prefs::kShowZoomIndicator, true);
  
    registry->RegisterBooleanPref(prefs::kHeliumRoundedFrame, true);
@@ -149,7 +149,7 @@
  
 --- a/chrome/browser/extensions/api/settings_private/prefs_util.cc
 +++ b/chrome/browser/extensions/api/settings_private/prefs_util.cc
-@@ -326,6 +326,8 @@
+@@ -332,6 +332,8 @@
        settings_api::PrefType::kBoolean;
    (*s_allowlist)[::prefs::kHeliumRoundedFrame] =
        settings_api::PrefType::kBoolean;
@@ -177,7 +177,7 @@
  bool MultiContentsView::IsTopChromeAttachedForBorder() const {
 --- a/chrome/browser/ui/webui/theme_source.cc
 +++ b/chrome/browser/ui/webui/theme_source.cc
-@@ -493,6 +493,12 @@
+@@ -520,6 +520,12 @@
      // Settings components multiply their fixed radii by this, so they go square.
      base::StrAppend(&css_string, {"--omarchy-corner-on:0 !important;"});
    }
@@ -192,9 +192,9 @@
    return css_string;
 --- a/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts
 +++ b/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts
-@@ -66,10 +66,19 @@
-     <div class="hr" ?hidden="${!this.showHr_(
-         this.pageVisibility_.setTheme, this.pageVisibility_.homeButton)}">
+@@ -65,10 +65,19 @@
+         ?hidden="${!this.showHr_(
+             this.pageVisibility_.setTheme, this.pageVisibility_.homeButton)}">
      </div>
 -    <settings-toggle-button
 -        pref-key="helium.browser.rounded_frame"
@@ -237,7 +237,7 @@
    /* (cr-input line-height + cr-input top/bottom padding) / 2 -
 --- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 +++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-@@ -608,6 +608,9 @@
+@@ -600,6 +600,9 @@
        {"openNewTabNextToActive", IDS_SETTINGS_NEW_TAB_NEXT_TO_ACTIVE_BUTTON},
        {"cycleTabsInMRUOrder", IDS_SETTINGS_CYCLE_TABS_IN_MRU_ORDER},
        {"roundedFrame", IDS_SETTINGS_ROUNDED_FRAME},
@@ -249,7 +249,7 @@
         IDS_SETTINGS_NATIVE_FRAME_MATERIALS_DESCRIPTION},
 --- a/chrome/app/settings_strings.grdp
 +++ b/chrome/app/settings_strings.grdp
-@@ -279,6 +279,12 @@
+@@ -350,6 +350,12 @@
      <message name="IDS_SETTINGS_ROUNDED_FRAME" desc="Label for the single toggle which makes all corners rounded or square: the web contents frame, tabs, the search box and the rest of the UI.">
        Rounded corners
      </message>

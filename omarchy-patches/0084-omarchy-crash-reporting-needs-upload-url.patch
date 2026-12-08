@@ -1,6 +1,6 @@
 --- a/chrome/app/chrome_crash_reporter_client.cc
 +++ b/chrome/app/chrome_crash_reporter_client.cc
-@@ -136,7 +136,7 @@
+@@ -141,7 +141,7 @@
  void ChromeCrashReporterClient::GetProductInfo(ProductInfo* product_info) {
    CHECK(product_info);
  
@@ -110,7 +110,7 @@
  void HeliumCrashReportingHandler::HandleGetState(const base::ListValue& args) {
 --- a/chrome/browser/resources/settings/privacy_page/services_page.html
 +++ b/chrome/browser/resources/settings/privacy_page/services_page.html
-@@ -112,7 +112,7 @@
+@@ -152,7 +152,7 @@
          </cr-collapse>
      </div>
      </template>
@@ -121,7 +121,7 @@
          <div class="cr-secondary-text label">
 --- a/chrome/browser/resources/settings/privacy_page/services_page.ts
 +++ b/chrome/browser/resources/settings/privacy_page/services_page.ts
-@@ -41,6 +41,7 @@
+@@ -46,6 +46,7 @@
  interface HeliumCrashReportingState {
    mode: CrashReportingMode;
    managed: boolean;
@@ -129,7 +129,7 @@
  }
  
  export class SettingsHeliumServicesPageElement extends
-@@ -58,6 +59,10 @@
+@@ -63,6 +64,10 @@
  
    static get properties() {
      return {
@@ -140,19 +140,19 @@
        ignoreChecked_: Boolean,
        changes_: Array,
        crashReportingOptions_: {
-@@ -90,6 +95,7 @@
+@@ -100,6 +105,7 @@
    }
  
    declare private changes_: string[];
 +  declare private crashReportingAvailable_: boolean;
    declare private crashReportingOptions_: DropdownMenuOptionList;
-   declare private crashReportingPref_:
-       chrome.settingsPrivate.PrefObject<number>;
-@@ -138,6 +144,7 @@
+   declare private ignoreChecked_: boolean;
+   declare private originOverridePref_:
+@@ -173,6 +179,7 @@
+       pref.enforcement = chrome.settingsPrivate.Enforcement.ENFORCED;
        pref.controlledBy = chrome.settingsPrivate.ControlledBy.USER_POLICY;
      }
-     this.crashReportingPref_ = pref;
 +    this.crashReportingAvailable_ = state.available;
+     await PrefService.getInstance().whenInitialized();
+     PrefService.getInstance().setSyntheticPref(pref);
    }
- 
-   private onCrashReportingChange_(event: Event) {

@@ -20,7 +20,7 @@
    Delegate* delegate() const { return delegate_; }
 --- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
 +++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
-@@ -247,6 +247,9 @@
+@@ -251,6 +251,9 @@
      pref_registrar_->Add(omnibox::kShowAiModeOmniboxButton,
                           base::BindRepeating(&LocationBarView::OnChanged,
                                               base::Unretained(this)));
@@ -30,7 +30,7 @@
    }
  
    run_omnibox_context_menu_callback_ =
-@@ -589,8 +592,9 @@
+@@ -634,8 +637,9 @@
      gfx::Size size,
      SkBlendMode blend_mode,
      bool antialias,
@@ -42,7 +42,7 @@
    auto painter =
        stroke_color == SK_ColorTRANSPARENT
            ? views::Painter::CreateSolidRoundRectPainter(
-@@ -1513,7 +1517,7 @@
+@@ -1634,7 +1638,7 @@
      SetBackground(CreateRoundRectBackground(
          background_color_, border_color, size(),
          /*blend_mode=*/SkBlendMode::kSrcOver,

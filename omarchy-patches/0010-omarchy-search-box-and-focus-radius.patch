@@ -1,19 +1,19 @@
 --- a/chrome/common/pref_names.h
 +++ b/chrome/common/pref_names.h
-@@ -621,6 +621,10 @@
- // A boolean pref set to true if web contents should be shown inside a rounded
+@@ -515,6 +515,10 @@
  // frame.
  inline constexpr char kHeliumRoundedFrame[] = "helium.browser.rounded_frame";
-+
+ 
 +// A boolean pref set to true if the search box corners follow the Omarchy theme
 +// radius, and false to keep them square.
 +inline constexpr char kHeliumRoundedOmnibox[] = "helium.browser.rounded_omnibox";
- 
++
  // A boolean pref set to true if browser frame surfaces should use native system
  // materials instead of opaque fills.
+ inline constexpr char kHeliumNativeFrameMaterials[] =
 --- a/chrome/browser/ui/browser_ui_prefs.cc
 +++ b/chrome/browser/ui/browser_ui_prefs.cc
-@@ -134,6 +134,7 @@
+@@ -139,6 +139,7 @@
    registry->RegisterBooleanPref(prefs::kShowZoomIndicator, true);
  
    registry->RegisterBooleanPref(prefs::kHeliumRoundedFrame, true);
@@ -23,7 +23,7 @@
  
 --- a/chrome/browser/extensions/api/settings_private/prefs_util.cc
 +++ b/chrome/browser/extensions/api/settings_private/prefs_util.cc
-@@ -326,6 +326,8 @@
+@@ -332,6 +332,8 @@
        settings_api::PrefType::kBoolean;
    (*s_allowlist)[::prefs::kHeliumRoundedFrame] =
        settings_api::PrefType::kBoolean;
@@ -34,19 +34,19 @@
    (*s_allowlist)[contextual_search::kDriveConsentState] =
 --- a/chrome/app/settings_strings.grdp
 +++ b/chrome/app/settings_strings.grdp
-@@ -278,6 +278,9 @@
-     </message>
+@@ -350,6 +350,9 @@
      <message name="IDS_SETTINGS_ROUNDED_FRAME" desc="Label for the toggle which enables or disables a rounded frame around web contents.">
        Show a rounded frame around web contents
-+    </message>
+     </message>
 +    <message name="IDS_SETTINGS_ROUNDED_OMNIBOX" desc="Label for the toggle which enables or disables rounded corners on the search box. When off, the search box is square.">
 +      Rounded search box
-     </message>
++    </message>
      <message name="IDS_SETTINGS_NATIVE_FRAME_MATERIALS" desc="Label for the toggle which enables or disables native system materials on the browser frame.">
        Use native frame materials (experimental)
+     </message>
 --- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 +++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-@@ -608,6 +608,7 @@
+@@ -600,6 +600,7 @@
        {"openNewTabNextToActive", IDS_SETTINGS_NEW_TAB_NEXT_TO_ACTIVE_BUTTON},
        {"cycleTabsInMRUOrder", IDS_SETTINGS_CYCLE_TABS_IN_MRU_ORDER},
        {"roundedFrame", IDS_SETTINGS_ROUNDED_FRAME},
@@ -57,27 +57,27 @@
 --- a/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts
 +++ b/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts
 @@ -69,6 +69,10 @@
-     <settings-toggle-button
          pref-key="helium.browser.rounded_frame"
          label="$i18n{roundedFrame}">
-+    </settings-toggle-button>
+     </settings-toggle-button>
 +    <settings-toggle-button
 +        pref-key="helium.browser.rounded_omnibox"
 +        label="$i18n{roundedOmnibox}">
-     </settings-toggle-button>
++    </settings-toggle-button>
      <settings-toggle-button class="hr"
          ?hidden="${!this.showNativeFrameMaterialsOption_}"
+         pref-key="helium.browser.native_frame_materials"
 --- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
 +++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
-@@ -96,6 +96,7 @@
+@@ -99,6 +99,7 @@
  #include "chrome/browser/ui/webui/omnibox_popup/omnibox_popup_ui.h"
  #include "chrome/browser/web_applications/link_capturing_features.h"
  #include "chrome/common/chrome_features.h"
 +#include "chrome/common/pref_names.h"
  #include "chrome/grit/generated_resources.h"
- #include "chrome/grit/omnibox_popup_resources.h"
  #include "components/commerce/core/commerce_feature_list.h"
-@@ -567,6 +568,11 @@
+ #include "components/content_settings/core/browser/host_content_settings_map.h"
+@@ -612,6 +613,11 @@
  }
  
  int LocationBarView::GetBorderRadius() const {
@@ -104,8 +104,8 @@
    // context tokens.
 --- a/ui/views/layout/layout_provider.cc
 +++ b/ui/views/layout/layout_provider.cc
-@@ -249,6 +249,10 @@
-   }
+@@ -228,6 +228,10 @@
+   return GetCornerRadiusMetric(token, size);
  }
  
 +float LayoutProvider::GetFocusRingCornerRadiusMetric(float stock) const {
@@ -138,22 +138,20 @@
  SkPath GetHighlightPathInternal(const View* view, float halo_thickness) {
 --- a/chrome/browser/ui/views/chrome_layout_provider.h
 +++ b/chrome/browser/ui/views/chrome_layout_provider.h
-@@ -275,6 +275,7 @@
+@@ -305,6 +305,7 @@
+   using LayoutProvider::GetCornerRadiusMetric;
+   int GetCornerRadiusMetric(views::Emphasis emphasis,
                              const gfx::Size& size) const override;
-   int GetCornerRadiusMetric(views::ShapeContextTokens token,
-                             const gfx::Size& size = gfx::Size()) const override;
 +  float GetFocusRingCornerRadiusMetric(float stock) const override;
    gfx::Insets GetInsetsMetric(int metric) const override;
    int GetDistanceMetric(int metric) const override;
    int GetSnappedDialogWidth(int min_width) const override;
 --- a/chrome/browser/ui/views/chrome_layout_provider.cc
 +++ b/chrome/browser/ui/views/chrome_layout_provider.cc
-@@ -84,6 +84,16 @@
-   // theme, so a 24 px theme leaves them unchanged and a 0 px theme makes them
-   // square.
+@@ -89,6 +89,16 @@
    return stock * radius / omarchy::kMaxRadius;
-+}
-+
+ }
+ 
 +float ChromeLayoutProvider::GetFocusRingCornerRadiusMetric(float stock) const {
 +  omarchy::OmarchyTheme* theme = omarchy::OmarchyTheme::GetInstance();
 +  if (!theme->has_theme()) {
@@ -162,6 +160,8 @@
 +  // The ring hugs the control, so it can never be rounder than a third of the
 +  // theme radius. A 0 px theme gives a square ring.
 +  return std::min(stock, static_cast<float>(theme->radius()) / 3.0f);
- }
- 
++}
++
  gfx::Insets ChromeLayoutProvider::GetInsetsMetric(int metric) const {
+   CHECK_LT(metric, views::VIEWS_INSETS_MAX, base::NotFatalUntil::M162);
+   const bool touch_ui = ui::TouchUiController::Get()->touch_ui();

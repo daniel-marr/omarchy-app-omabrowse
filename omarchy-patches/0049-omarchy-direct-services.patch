@@ -23,11 +23,10 @@
  
  const char kHeliumDummyOrigin[] =
      "https://helium-services-are-disabled.qjz9zk";
-@@ -25,7 +37,8 @@
- COMPONENT_EXPORT(HELIUM) bool ShouldAccessUpdateService(const PrefService& prefs);
- COMPONENT_EXPORT(HELIUM) bool ShouldAccessComponentUpdateService(const PrefService& prefs);
+@@ -29,6 +41,8 @@
  COMPONENT_EXPORT(HELIUM) bool ShouldAccessUBlockAssets(const PrefService& prefs);
--COMPONENT_EXPORT(HELIUM) GURL GetServicesBaseURL(const PrefService& prefs);
+ COMPONENT_EXPORT(HELIUM) bool ShouldAccessPushService(const PrefService& prefs);
+ COMPONENT_EXPORT(HELIUM) GURL GetServicesBaseURL(const PrefService& prefs);
 +// The user-set self-hosted origin, if any. Empty when connecting directly.
 +COMPONENT_EXPORT(HELIUM) std::optional<GURL> GetSelfHostedOrigin(const PrefService& prefs);
  COMPONENT_EXPORT(HELIUM) GURL GetDummyURL();
@@ -61,16 +60,16 @@
  }
  
  GURL GetDummyURL() {
-@@ -118,7 +124,7 @@
+@@ -123,7 +129,7 @@
          return GetDummyURL();
      }
  
--    return GetServicesBaseURL(prefs).Resolve("/ext");
-+    return SelfHostedOrUpstream(prefs, "/ext", kUpstreamExtensionUpdateURL);
+-    return GetServicesBaseURL(prefs).Resolve("/ext/");
++    return SelfHostedOrUpstream(prefs, "/ext/", kUpstreamExtensionUpdateURL);
  }
  
  GURL GetWebstoreSnippetURL(const PrefService& prefs, std::string_view id) {
-@@ -126,8 +132,11 @@
+@@ -131,8 +137,11 @@
          return GetDummyURL();
      }
  
@@ -84,7 +83,7 @@
  }
  
  GURL GetSpellcheckURL(const PrefService& prefs) {
-@@ -135,7 +144,7 @@
+@@ -140,7 +149,7 @@
          return GetDummyURL();
      }
  
@@ -93,16 +92,7 @@
  }
  
  GURL GetBrowserUpdateURL(const PrefService& prefs) {
-@@ -161,7 +170,7 @@
-         return GetDummyURL();
-     }
- 
--    return GetServicesBaseURL(*prefs).Resolve("/com");
-+    return SelfHostedOrUpstream(*prefs, "/com", kUpstreamComponentUpdateURL);
- }
- 
- GURL GetUBlockAssetsURL(const PrefService& prefs) {
-@@ -169,7 +178,8 @@
+@@ -198,7 +207,8 @@
          return GetDummyURL();
      }
  
@@ -111,4 +101,4 @@
 +                                kUpstreamUBlockAssetsURL);
  }
  
- void ConfigurePrefChangeRegistrarFor(std::string_view pref_name,
+ GURL GetPushServiceURL(const PrefService& prefs) {

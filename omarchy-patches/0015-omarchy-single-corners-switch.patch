@@ -1,19 +1,19 @@
 --- a/chrome/common/pref_names.h
 +++ b/chrome/common/pref_names.h
-@@ -621,10 +621,6 @@
- // A boolean pref set to true if web contents should be shown inside a rounded
+@@ -515,10 +515,6 @@
  // frame.
  inline constexpr char kHeliumRoundedFrame[] = "helium.browser.rounded_frame";
--
+ 
 -// A boolean pref set to true if the search box corners follow the Omarchy theme
 -// radius, and false to keep them square.
 -inline constexpr char kHeliumRoundedOmnibox[] = "helium.browser.rounded_omnibox";
- 
+-
  // A boolean pref set to true if browser frame surfaces should use native system
  // materials instead of opaque fills.
+ inline constexpr char kHeliumNativeFrameMaterials[] =
 --- a/chrome/browser/ui/browser_ui_prefs.cc
 +++ b/chrome/browser/ui/browser_ui_prefs.cc
-@@ -134,7 +134,6 @@
+@@ -139,7 +139,6 @@
    registry->RegisterBooleanPref(prefs::kShowZoomIndicator, true);
  
    registry->RegisterBooleanPref(prefs::kHeliumRoundedFrame, true);
@@ -23,7 +23,7 @@
  
 --- a/chrome/browser/extensions/api/settings_private/prefs_util.cc
 +++ b/chrome/browser/extensions/api/settings_private/prefs_util.cc
-@@ -326,8 +326,6 @@
+@@ -332,8 +332,6 @@
        settings_api::PrefType::kBoolean;
    (*s_allowlist)[::prefs::kHeliumRoundedFrame] =
        settings_api::PrefType::kBoolean;
@@ -34,7 +34,7 @@
    (*s_allowlist)[contextual_search::kDriveConsentState] =
 --- a/chrome/app/settings_strings.grdp
 +++ b/chrome/app/settings_strings.grdp
-@@ -276,11 +276,8 @@
+@@ -347,11 +347,8 @@
      <message name="IDS_SETTINGS_SHOW_ZOOM_INDICATOR" desc="Label for the checkbox which shows the current page zoom percentage in the address bar.">
        Show the zoom indicator in the address bar
      </message>
@@ -50,7 +50,7 @@
        Use native frame materials (experimental)
 --- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
 +++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
-@@ -608,7 +608,6 @@
+@@ -600,7 +600,6 @@
        {"openNewTabNextToActive", IDS_SETTINGS_NEW_TAB_NEXT_TO_ACTIVE_BUTTON},
        {"cycleTabsInMRUOrder", IDS_SETTINGS_CYCLE_TABS_IN_MRU_ORDER},
        {"roundedFrame", IDS_SETTINGS_ROUNDED_FRAME},
@@ -61,27 +61,27 @@
 --- a/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts
 +++ b/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts
 @@ -69,10 +69,6 @@
-     <settings-toggle-button
          pref-key="helium.browser.rounded_frame"
          label="$i18n{roundedFrame}">
--    </settings-toggle-button>
+     </settings-toggle-button>
 -    <settings-toggle-button
 -        pref-key="helium.browser.rounded_omnibox"
 -        label="$i18n{roundedOmnibox}">
-     </settings-toggle-button>
+-    </settings-toggle-button>
      <settings-toggle-button class="hr"
          ?hidden="${!this.showNativeFrameMaterialsOption_}"
+         pref-key="helium.browser.native_frame_materials"
 --- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
 +++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
-@@ -96,7 +96,6 @@
+@@ -99,7 +99,6 @@
  #include "chrome/browser/ui/webui/omnibox_popup/omnibox_popup_ui.h"
  #include "chrome/browser/web_applications/link_capturing_features.h"
  #include "chrome/common/chrome_features.h"
 -#include "chrome/common/pref_names.h"
  #include "chrome/grit/generated_resources.h"
- #include "chrome/grit/omnibox_popup_resources.h"
  #include "components/commerce/core/commerce_feature_list.h"
-@@ -247,9 +246,6 @@
+ #include "components/content_settings/core/browser/host_content_settings_map.h"
+@@ -251,9 +250,6 @@
      pref_registrar_->Add(omnibox::kShowAiModeOmniboxButton,
                           base::BindRepeating(&LocationBarView::OnChanged,
                                               base::Unretained(this)));
@@ -91,7 +91,7 @@
    }
  
    run_omnibox_context_menu_callback_ =
-@@ -571,11 +567,6 @@
+@@ -616,11 +612,6 @@
  }
  
  int LocationBarView::GetBorderRadius() const {
@@ -105,7 +105,7 @@
  
 --- a/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.h
 +++ b/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.h
-@@ -87,8 +87,6 @@
+@@ -99,8 +99,6 @@
    // True when the WebUI paints the popup's background, rounded corners and
    // drop shadow instead of this frame. Determined at construction.
    bool draw_shadow_in_webui_ = false;
@@ -116,15 +116,15 @@
  #endif  // CHROME_BROWSER_UI_VIEWS_OMNIBOX_ROUNDED_OMNIBOX_RESULTS_FRAME_H_
 --- a/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.cc
 +++ b/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.cc
-@@ -14,7 +14,6 @@
- #include "chrome/browser/ui/color/chrome_color_id.h"
- #include "chrome/browser/omarchy/omarchy_theme.h"
+@@ -17,7 +17,6 @@
  #include "chrome/browser/ui/layout_constants.h"
+ #include "chrome/browser/ui/ui_features.h"
+ #include "chrome/browser/ui/views/chrome_layout_provider.h"
 -#include "chrome/common/pref_names.h"
  #include "chrome/browser/ui/views/frame/browser_view.h"
  #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
  #include "chrome/browser/ui/views/omnibox/omnibox_aim_popup_webui_content.h"
-@@ -236,18 +235,12 @@
+@@ -239,19 +238,13 @@
      LocationBar* location_bar,
      bool forward_mouse_events)
      : contents_(contents), forward_mouse_events_(forward_mouse_events) {
@@ -139,16 +139,17 @@
    omarchy::OmarchyTheme* theme = omarchy::OmarchyTheme::GetInstance();
    if (theme->has_theme()) {
      corner_radius = theme->radius();
--  }
+   }
 -  if (!rounded_omnibox_) {
 -    corner_radius = 0;
-   }
+-  }
    auto* webui_content = GetOmniboxPopupWebUIBaseContent();
    // When the page paints the popup's shadow, this frame must not paint a
-@@ -374,9 +367,6 @@
+   // background, rounded corners or a shadow: the renderer draws all of them,
+@@ -379,9 +372,6 @@
  void RoundedOmniboxResultsFrame::SetElevation(int elevation) {
    int corner_radius = views::LayoutProvider::Get()->GetCornerRadiusMetric(
-       views::ShapeContextTokens::kOmniboxExpandedRadius);
+       ChromeShapeContextTokens::kOmniboxExpandedRadius);
 -  if (!rounded_omnibox_) {
 -    corner_radius = 0;
 -  }
@@ -256,7 +257,7 @@
  #include "chrome/browser/ui/views/frame/browser_frame_view_linux_native.h"
  
  #include "base/notreached.h"
-@@ -52,6 +53,11 @@
+@@ -62,6 +63,11 @@
  }
  
  float BrowserFrameViewLinuxNative::GetRestoredCornerRadiusDip() const {

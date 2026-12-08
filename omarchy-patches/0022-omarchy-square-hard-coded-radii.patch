@@ -47,22 +47,22 @@
  #include "chrome/browser/ui/views/tabs/tab/tab_close_button.h"
  
  #include <memory>
-@@ -80,7 +81,7 @@
+@@ -87,7 +88,7 @@
    // focus rings.
  
    auto ink_drop_highlight_path =
--      std::make_unique<views::RoundRectHighlightPathGenerator>(kInkDropInsets, kCornerRadius);
-+      std::make_unique<views::RoundRectHighlightPathGenerator>(kInkDropInsets, omarchy::ScaledCornerRadius(kCornerRadius));
-   ink_drop_highlight_path->set_use_contents_bounds(true);
+-      std::make_unique<views::RoundRectHighlightPathGenerator>(GetInkDropInsets(), kCornerRadius);
++      std::make_unique<views::RoundRectHighlightPathGenerator>(GetInkDropInsets(), omarchy::ScaledCornerRadius(kCornerRadius));
+   ink_drop_highlight_path->set_use_contents_bounds(!IsSpaciousUiDensity());
    ink_drop_highlight_path->set_use_mirrored_rect(true);
    views::HighlightPathGenerator::Install(this,
-@@ -90,7 +91,7 @@
+@@ -97,7 +98,7 @@
    // TODO(http://crbug.com/40120351): Once this bug is solved and explicit
    // mirroring for ink drops is not needed, we can combine these two.
    auto ring_highlight_path =
--      std::make_unique<views::RoundRectHighlightPathGenerator>(kInkDropInsets, kCornerRadius);
-+      std::make_unique<views::RoundRectHighlightPathGenerator>(kInkDropInsets, omarchy::ScaledCornerRadius(kCornerRadius));
-   ring_highlight_path->set_use_contents_bounds(true);
+-      std::make_unique<views::RoundRectHighlightPathGenerator>(GetInkDropInsets(), kCornerRadius);
++      std::make_unique<views::RoundRectHighlightPathGenerator>(GetInkDropInsets(), omarchy::ScaledCornerRadius(kCornerRadius));
+   ring_highlight_path->set_use_contents_bounds(!IsSpaciousUiDensity());
    views::FocusRing::Get(this)->SetPathGenerator(std::move(ring_highlight_path));
  
 --- a/chrome/browser/ui/views/tabs/glic/glic_and_actor_buttons_container.cc
@@ -103,7 +103,7 @@
  #include "chrome/browser/ui/views/tabs/common/tab_group_style.h"
  
  #include <optional>
-@@ -31,7 +32,7 @@
+@@ -42,7 +43,7 @@
  // static
  int TabGroupStyle::GetChipCornerRadius(TabStripOrientation orientation) {
    return orientation == TabStripOrientation::kHorizontal
@@ -112,7 +112,7 @@
               : kVerticalCornerRadius;
  }
  
-@@ -52,7 +53,8 @@
+@@ -119,7 +120,8 @@
  gfx::Insets TabGroupStyle::GetInsetsForHeaderChip(
      TabStripOrientation orientation) {
    return orientation == TabStripOrientation::kHorizontal

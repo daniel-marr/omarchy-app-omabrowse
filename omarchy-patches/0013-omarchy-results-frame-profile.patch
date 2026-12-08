@@ -1,8 +1,8 @@
 --- a/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.cc
 +++ b/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.cc
-@@ -362,8 +362,8 @@
+@@ -367,8 +367,8 @@
    int corner_radius = views::LayoutProvider::Get()->GetCornerRadiusMetric(
-       views::ShapeContextTokens::kOmniboxExpandedRadius);
+       ChromeShapeContextTokens::kOmniboxExpandedRadius);
    // The rounded search box setting also squares the results dropdown.
 -  if (!browser_->GetProfile()->GetPrefs()->GetBoolean(
 -          prefs::kHeliumRoundedOmnibox)) {

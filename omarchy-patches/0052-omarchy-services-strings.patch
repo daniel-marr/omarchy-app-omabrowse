@@ -1,6 +1,6 @@
 --- a/chrome/app/settings_strings.grdp
 +++ b/chrome/app/settings_strings.grdp
-@@ -1702,25 +1702,25 @@
+@@ -1790,25 +1790,25 @@
        Allow connecting to OmaBrowse services
      </message>
      <message name="IDS_SETTINGS_HELIUM_SERVICES_TOGGLE_DESCRIPTION" desc="Description of the toggle for enabling/disabling of all OmaBrowse services">
@@ -32,7 +32,7 @@
      </message>
      <if expr="not is_linux">
        <message name="IDS_SETTINGS_HELIUM_SERVICES_UPDATE" desc="Toggle for automatic update downloads">
-@@ -1735,23 +1735,23 @@
+@@ -1823,14 +1823,14 @@
          Allow automatic component updates
        </message>
        <message name="IDS_SETTINGS_HELIUM_SERVICES_UPDATE_DESCRIPTION" desc="Description of the toggle for automatic update downloads">
@@ -46,6 +46,11 @@
      <message name="IDS_SETTINGS_HELIUM_SERVICES_UBO_DESCRIPTION" desc="Description of the toggle for automatic update downloads">
 -      OmaBrowse will fetch fresh filter lists for uBlock Origin. All requests to lists are proxied to protect your privacy. When disabled, default filter lists will be loaded from local storage, which are only updated along with OmaBrowse. Optional filter lists will be requested without proxying.
 +      OmaBrowse fetches fresh filter lists for uBlock Origin directly from the sites that publish them, the same way uBlock Origin does on its own. When disabled, the filter lists bundled with OmaBrowse are used and only change when OmaBrowse is updated.
+     </message>
+     <message name="IDS_SETTINGS_HELIUM_SERVICES_WEB_PUSH" desc="Toggle for receiving web push notifications">
+       Allow receiving push notifications
+@@ -1851,13 +1851,13 @@
+       Invalid push server URL
      </message>
      <message name="IDS_SETTINGS_HELIUM_SERVICES_OVERRIDE" desc="Text input for overriding the OmaBrowse services server">
 -      Use your own instance of OmaBrowse services
@@ -63,13 +68,13 @@
        Custom origin URL for OmaBrowse services
 --- a/chrome/browser/resources/settings/privacy_page/services_page.html
 +++ b/chrome/browser/resources/settings/privacy_page/services_page.html
-@@ -142,7 +142,7 @@
+@@ -182,7 +182,7 @@
      </div>
      <cr-input
          id="heliumOriginOverride"
 -        placeholder="https://services.helium.imput.net"
 +        placeholder="https://services.example.org"
-         value="[[prefs.helium.services.origin_override.value]]"
+         value="[[originOverridePref_.value]]"
          pattern="https://.*"
          on-keydown="onOriginOverrideKeydown_"
 --- a/components/helium_onboarding/helium_onboarding_strings.grdp

@@ -1,46 +1,39 @@
---- a/ui/views/layout/layout_provider.h
-+++ b/ui/views/layout/layout_provider.h
-@@ -254,8 +254,8 @@
-   // Returns the corner radius related to a specific context token.
-   // TODO(crbug.com/40255130): Replace GetCornerRadiusMetric(Emphasis...) with
-   // context tokens.
--  int GetCornerRadiusMetric(ShapeContextTokens token,
--                            const gfx::Size& size = gfx::Size()) const;
-+  virtual int GetCornerRadiusMetric(ShapeContextTokens token,
-+                                    const gfx::Size& size = gfx::Size()) const;
- 
-  protected:
-   static constexpr int kSmallDialogWidth = 320;
 --- a/chrome/browser/ui/views/chrome_layout_provider.h
 +++ b/chrome/browser/ui/views/chrome_layout_provider.h
-@@ -270,6 +270,11 @@
-   static std::unique_ptr<views::LayoutProvider> CreateLayoutProvider();
+@@ -303,6 +303,8 @@
  
    // views::LayoutProvider:
-+  using views::LayoutProvider::GetCornerRadiusMetric;
+   using LayoutProvider::GetCornerRadiusMetric;
 +  int GetCornerRadiusMetric(views::Emphasis emphasis,
-+                            const gfx::Size& size) const override;
-+  int GetCornerRadiusMetric(views::ShapeContextTokens token,
 +                            const gfx::Size& size) const override;
    gfx::Insets GetInsetsMetric(int metric) const override;
    int GetDistanceMetric(int metric) const override;
    int GetSnappedDialogWidth(int min_width) const override;
+@@ -314,6 +316,10 @@
+   virtual bool ShouldShowWindowIcon() const;
+ 
+  private:
++  // Chrome's stock radius for `token`, before the Omarchy theme scales it.
++  int GetChromeCornerRadiusMetric(views::ShapeContextToken token,
++                                  const gfx::Size& size) const;
++
+   const ChromeTypographyProvider typography_provider_;
+ };
+ 
 --- a/chrome/browser/ui/views/chrome_layout_provider.cc
 +++ b/chrome/browser/ui/views/chrome_layout_provider.cc
-@@ -7,6 +7,7 @@
- #include <algorithm>
+@@ -8,6 +8,7 @@
  
+ #include "base/containers/fixed_flat_map.h"
  #include "base/feature_list.h"
 +#include "chrome/browser/omarchy/omarchy_theme.h"
  #include "chrome/browser/ui/ui_features.h"
  #include "chrome/browser/ui/views/chrome_typography.h"
  #include "components/omnibox/common/omnibox_features.h"
-@@ -40,6 +41,49 @@
- std::unique_ptr<views::LayoutProvider>
- ChromeLayoutProvider::CreateLayoutProvider() {
+@@ -45,6 +46,49 @@
    return std::make_unique<ChromeLayoutProvider>();
-+}
-+
+ }
+ 
 +// Corner radii follow the active Omarchy theme. Stock values are used when no
 +// Omarchy theme is present, so the browser looks the same as before.
 +int ChromeLayoutProvider::GetCornerRadiusMetric(views::Emphasis emphasis,
@@ -65,9 +58,9 @@
 +  }
 +}
 +
-+int ChromeLayoutProvider::GetCornerRadiusMetric(views::ShapeContextTokens token,
++int ChromeLayoutProvider::GetCornerRadiusMetric(views::ShapeContextToken token,
 +                                                const gfx::Size& size) const {
-+  const int stock = views::LayoutProvider::GetCornerRadiusMetric(token, size);
++  const int stock = GetChromeCornerRadiusMetric(token, size);
 +  omarchy::OmarchyTheme* theme = omarchy::OmarchyTheme::GetInstance();
 +  if (!theme->has_theme()) {
 +    return stock;
@@ -82,6 +75,20 @@
 +  // theme, so a 24 px theme leaves them unchanged and a 0 px theme makes them
 +  // square.
 +  return stock * radius / omarchy::kMaxRadius;
++}
++
+ gfx::Insets ChromeLayoutProvider::GetInsetsMetric(int metric) const {
+   CHECK_LT(metric, views::VIEWS_INSETS_MAX, base::NotFatalUntil::M162);
+   const bool touch_ui = ui::TouchUiController::Get()->touch_ui();
+@@ -349,8 +393,9 @@
+                                      : it->second;
  }
  
- gfx::Insets ChromeLayoutProvider::GetInsetsMetric(int metric) const {
+-int ChromeLayoutProvider::GetCornerRadiusMetric(views::ShapeContextToken token,
+-                                                const gfx::Size& size) const {
++int ChromeLayoutProvider::GetChromeCornerRadiusMetric(
++    views::ShapeContextToken token,
++    const gfx::Size& size) const {
+   CHECK_GE(token, views::kShapeContextTokenStart, base::NotFatalUntil::M162);
+   CHECK_LT(token, kChromeShapeContextTokenEnd, base::NotFatalUntil::M162);
+ 

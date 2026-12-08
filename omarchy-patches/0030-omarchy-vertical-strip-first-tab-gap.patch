@@ -1,6 +1,6 @@
 --- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
 +++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.h
-@@ -105,6 +105,7 @@
+@@ -94,6 +94,7 @@
                                   bool below_toolbar);
  
    void UpdateInteriorMargin();
@@ -10,7 +10,7 @@
    views::ProposedLayout CalculateProposedLayout(
 --- a/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
 +++ b/chrome/browser/ui/views/frame/vertical_tab_strip_region_view.cc
-@@ -38,6 +38,7 @@
+@@ -39,6 +39,7 @@
  #include "chrome/browser/ui/views/frame/base_tab_strip_region_view.h"
  #include "chrome/browser/ui/views/frame/browser_view.h"
  #include "chrome/browser/ui/view_ids.h"
@@ -18,7 +18,7 @@
  #include "chrome/browser/ui/views/frame/custom_corners_background.h"
  #include "chrome/browser/ui/views/frame/frame_separator.h"
  #include "chrome/browser/ui/views/frame/safe_invoke/safe_invoke.h"
-@@ -884,10 +885,25 @@
+@@ -903,10 +904,25 @@
    return BaseTabStripRegionView::RemoveTabStripView(view);
  }
  
@@ -44,7 +44,7 @@
    BrowserView* const browser = browser_view();
    if (browser && browser->IsZenModeEnabledForLayout()) {
      const float top_chrome_ratio = browser->GetTopChromeRevealRatio();
-@@ -897,8 +913,9 @@
+@@ -916,8 +932,9 @@
          !browser->IsZenModeSideChromePinned() || !top_chrome_visible_or_pinned
              ? 1.0f
              : 1.0f - top_chrome_ratio;

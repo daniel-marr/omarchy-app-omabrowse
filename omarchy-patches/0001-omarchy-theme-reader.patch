@@ -1,6 +1,4 @@
-diff --git a/chrome/browser/omarchy/omarchy_theme.h b/chrome/browser/omarchy/omarchy_theme.h
-new file mode 100644
---- /dev/null
+--- a/chrome/browser/omarchy/omarchy_theme.h
 +++ b/chrome/browser/omarchy/omarchy_theme.h
 @@ -0,0 +1,80 @@
 +// Copyright 2026 The Helium Authors
@@ -83,9 +81,7 @@ new file mode 100644
 +}  // namespace omarchy
 +
 +#endif  // CHROME_BROWSER_OMARCHY_OMARCHY_THEME_H_
-diff --git a/chrome/browser/omarchy/omarchy_theme.cc b/chrome/browser/omarchy/omarchy_theme.cc
-new file mode 100644
---- /dev/null
+--- a/chrome/browser/omarchy/omarchy_theme.cc
 +++ b/chrome/browser/omarchy/omarchy_theme.cc
 @@ -0,0 +1,121 @@
 +// Copyright 2026 The Helium Authors
@@ -209,9 +205,7 @@ new file mode 100644
 +}
 +
 +}  // namespace omarchy
-diff --git a/chrome/browser/omarchy/omarchy_theme_parse.h b/chrome/browser/omarchy/omarchy_theme_parse.h
-new file mode 100644
---- /dev/null
+--- a/chrome/browser/omarchy/omarchy_theme_parse.h
 +++ b/chrome/browser/omarchy/omarchy_theme_parse.h
 @@ -0,0 +1,40 @@
 +// Copyright 2026 The Helium Authors
@@ -254,9 +248,7 @@ new file mode 100644
 +}  // namespace omarchy
 +
 +#endif  // CHROME_BROWSER_OMARCHY_OMARCHY_THEME_PARSE_H_
-diff --git a/chrome/browser/omarchy/omarchy_theme_parse.cc b/chrome/browser/omarchy/omarchy_theme_parse.cc
-new file mode 100644
---- /dev/null
+--- a/chrome/browser/omarchy/omarchy_theme_parse.cc
 +++ b/chrome/browser/omarchy/omarchy_theme_parse.cc
 @@ -0,0 +1,161 @@
 +// Copyright 2026 The Helium Authors
@@ -420,9 +412,7 @@ new file mode 100644
 +}
 +
 +}  // namespace omarchy
-diff --git a/chrome/browser/omarchy/omarchy_theme_unittest.cc b/chrome/browser/omarchy/omarchy_theme_unittest.cc
-new file mode 100644
---- /dev/null
+--- a/chrome/browser/omarchy/omarchy_theme_unittest.cc
 +++ b/chrome/browser/omarchy/omarchy_theme_unittest.cc
 @@ -0,0 +1,136 @@
 +// Copyright 2026 The Helium Authors
@@ -563,7 +553,7 @@ new file mode 100644
 +}  // namespace omarchy
 --- a/chrome/browser/BUILD.gn
 +++ b/chrome/browser/BUILD.gn
-@@ -870,6 +870,8 @@
+@@ -1051,6 +1051,8 @@
      "intranet_redirect_detector.cc",
      "memory_details.cc",
      "net_benchmarking.cc",
@@ -572,7 +562,7 @@ new file mode 100644
      "platform_util_internal.cc",
      "process_resource_usage.cc",
      "process_singleton_internal.cc",
-@@ -4127,6 +4129,7 @@
+@@ -5066,6 +5068,7 @@
      "font_family_cache_unittest.cc",
      "font_pref_change_notifier_unittest.cc",
      "logging_chrome_unittest.cc",

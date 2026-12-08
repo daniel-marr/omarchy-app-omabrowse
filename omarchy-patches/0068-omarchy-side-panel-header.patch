@@ -1,4 +1,3 @@
-diff -u -r a/chrome/browser/omarchy/omarchy_theme_supplier.cc b/chrome/browser/omarchy/omarchy_theme_supplier.cc
 --- a/chrome/browser/omarchy/omarchy_theme_supplier.cc
 +++ b/chrome/browser/omarchy/omarchy_theme_supplier.cc
 @@ -139,6 +139,9 @@
@@ -11,7 +10,6 @@ diff -u -r a/chrome/browser/omarchy/omarchy_theme_supplier.cc b/chrome/browser/o
    }
    if (foreground_) {
      // Most icons derive from these, so the whole UI icon set follows the theme.
-diff -u -r a/chrome/browser/ui/views/side_panel/side_panel_header.cc b/chrome/browser/ui/views/side_panel/side_panel_header.cc
 --- a/chrome/browser/ui/views/side_panel/side_panel_header.cc
 +++ b/chrome/browser/ui/views/side_panel/side_panel_header.cc
 @@ -6,7 +6,10 @@
@@ -55,7 +53,6 @@ diff -u -r a/chrome/browser/ui/views/side_panel/side_panel_header.cc b/chrome/br
  void SidePanelHeader::Layout(PassKey) {
    LayoutSuperclass<views::View>(this);
  
-diff -u -r a/chrome/browser/ui/views/side_panel/side_panel_header.h b/chrome/browser/ui/views/side_panel/side_panel_header.h
 --- a/chrome/browser/ui/views/side_panel/side_panel_header.h
 +++ b/chrome/browser/ui/views/side_panel/side_panel_header.h
 @@ -40,6 +40,7 @@
