@@ -25,9 +25,9 @@
  }  // namespace omarchy
 --- a/chrome/browser/omarchy/omarchy_theme_supplier.cc
 +++ b/chrome/browser/omarchy/omarchy_theme_supplier.cc
-@@ -6,8 +6,10 @@
- 
+@@ -7,8 +7,10 @@
  #include <algorithm>
+ #include <array>
  #include <cmath>
 +#include <initializer_list>
  #include <cstddef>
@@ -36,7 +36,7 @@
  
  #include "chrome/browser/themes/theme_properties.h"
  #include "chrome/browser/ui/color/chrome_color_id.h"
-@@ -91,6 +93,22 @@
+@@ -92,6 +94,22 @@
                          overlay_ch[0], overlay_ch[1], overlay_ch[2]);
  }
  
@@ -59,7 +59,7 @@
  OmarchyThemeSupplier::OmarchyThemeSupplier(const ThemeColors& theme)
      : CustomThemeSupplier(ThemeType::kOmarchy) {
    for (const ColorMapping& mapping : kMappings) {
-@@ -127,6 +145,10 @@
+@@ -128,6 +146,10 @@
        it != theme.colors.end()) {
      bright_foreground_ = to_sk(it->second);
    }
@@ -70,7 +70,7 @@
  
    // The active tab takes the accent, with its title, close button and alert
    // icons inverted to whichever of the frame colour and the text colour reads
-@@ -266,6 +288,69 @@
+@@ -267,6 +289,69 @@
      mixer[kColorOmniboxChipBlockedActivityIndicatorForeground] = {
          *bright_foreground_};
    }

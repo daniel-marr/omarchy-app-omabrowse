@@ -14,16 +14,17 @@
  // browser is removed.
 --- a/chrome/browser/omarchy/omarchy_theme_supplier.cc
 +++ b/chrome/browser/omarchy/omarchy_theme_supplier.cc
-@@ -4,6 +4,8 @@
+@@ -4,6 +4,9 @@
  
  #include "chrome/browser/omarchy/omarchy_theme_supplier.h"
  
 +#include <algorithm>
++#include <array>
 +#include <cmath>
  #include <cstddef>
  #include <iterator>
  
-@@ -56,6 +58,39 @@
+@@ -56,6 +59,39 @@
    return kMappings;
  }
  
@@ -32,10 +33,10 @@
 +  // |base| with a colour in range, then solve each channel for that alpha so
 +  // that base * (1 - alpha) + overlay * alpha == target exactly.
 +  float alpha = 0.0f;
-+  const int base_ch[3] = {static_cast<int>(SkColorGetR(base)),
++  const std::array<int, 3> base_ch = {static_cast<int>(SkColorGetR(base)),
 +                          static_cast<int>(SkColorGetG(base)),
 +                          static_cast<int>(SkColorGetB(base))};
-+  const int target_ch[3] = {static_cast<int>(SkColorGetR(target)),
++  const std::array<int, 3> target_ch = {static_cast<int>(SkColorGetR(target)),
 +                            static_cast<int>(SkColorGetG(target)),
 +                            static_cast<int>(SkColorGetB(target))};
 +  for (int i = 0; i < 3; ++i) {
@@ -51,7 +52,7 @@
 +    return SK_ColorTRANSPARENT;
 +  }
 +  alpha = std::min(alpha, 1.0f);
-+  int overlay_ch[3];
++  std::array<int, 3> overlay_ch;
 +  for (int i = 0; i < 3; ++i) {
 +    const float c = (target_ch[i] - base_ch[i] * (1.0f - alpha)) / alpha;
 +    overlay_ch[i] = std::clamp(static_cast<int>(std::lround(c)), 0, 255);
@@ -63,7 +64,7 @@
  OmarchyThemeSupplier::OmarchyThemeSupplier(const ThemeColors& theme)
      : CustomThemeSupplier(ThemeType::kOmarchy) {
    for (const ColorMapping& mapping : kMappings) {
-@@ -161,10 +196,18 @@
+@@ -161,10 +197,18 @@
      mixer[ui::kColorMenuItemBackgroundHighlighted] = {*background_};
      mixer[ui::kColorMenuItemBackgroundSelected] = {*background_};
      mixer[ui::kColorMenuButtonBackgroundSelected] = {*background_};
