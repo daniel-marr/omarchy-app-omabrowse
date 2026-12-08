@@ -1,0 +1,34 @@
+--- a/base/version_info/nix/version_extra_utils.cc
++++ b/base/version_info/nix/version_extra_utils.cc
+@@ -116,7 +116,7 @@
+   if (!name.empty()) {
+     return name;
+   }
+-  return "helium.desktop";
++  return "omabrowse.desktop";
+ #endif
+ }
+ 
+--- a/chrome/browser/shell_integration_linux.cc
++++ b/chrome/browser/shell_integration_linux.cc
+@@ -382,6 +382,20 @@
+ 
+   base::LaunchOptions options;
+   options.fds_to_remap.push_back(std::make_pair(devnull, STDIN_FILENO));
++  // OmaBrowse: Omarchy (on Hyprland) sends links through
++  // omarchy-browser.desktop, listed in hyprland-mimeapps.list, and keeps the
++  // real default browser in mimeapps.list. Like omarchy-default-browser, have
++  // xdg-settings read and write only mimeapps.list, so the default browser
++  // check answers correctly and Omarchy's link routing is left in place.
++  if (!argv.empty() && argv[0] == kXdgSettings) {
++    std::unique_ptr<base::Environment> env(base::Environment::Create());
++    if (env->GetVar("XDG_CURRENT_DESKTOP")
++            .value_or(std::string())
++            .find("Hyprland") != std::string::npos) {
++      options.environment["XDG_CURRENT_DESKTOP"] = std::string();
++      options.environment["BROWSER"] = std::string();
++    }
++  }
+   base::Process process = base::LaunchProcess(argv, options);
+   close(devnull);
+   if (!process.IsValid())
