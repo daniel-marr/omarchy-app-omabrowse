@@ -1,0 +1,154 @@
+--- a/chrome/browser/themes/theme_service.cc
++++ b/chrome/browser/themes/theme_service.cc
+@@ -823,7 +823,15 @@
+   CHECK_EQ(profile->GetOriginalProfile(), profile_, base::NotFatalUntil::M163);
+ 
+   ui::ColorProviderKey key = base_key;
+-  const bool is_incognito = profile->IsIncognitoProfile();
++  // Omarchy: incognito windows keep the Omarchy theme, so they look the same
++  // as normal windows instead of Chromium's dark grey incognito styling. Other
++  // themes keep the stock incognito look.
++  const CustomThemeSupplier* supplier = GetThemeSupplier();
++  const bool follows_omarchy =
++      supplier &&
++      supplier->get_theme_type() ==
++          ui::ColorProviderKey::ThemeInitializerSupplier::ThemeType::kOmarchy;
++  const bool is_incognito = profile->IsIncognitoProfile() && !follows_omarchy;
+   const bool is_isolated = profile->IsEnterpriseIsolatedModeProfile();
+ 
+   // color_mode.
+--- a/chrome/browser/ui/views/frame/browser_widget.cc
++++ b/chrome/browser/ui/views/frame/browser_widget.cc
+@@ -382,10 +382,21 @@
+   // Do not return any custom theme if this is an incognito browser, an
+   // enterprise isolated mode browser, or if there is a user color override
+   // (e.g. Focus Mode).
+-  if (IsIncognitoBrowser() || IsEnterpriseIsolatedModeBrowser() ||
+-      user_color_override().has_value()) {
++  if (IsEnterpriseIsolatedModeBrowser() || user_color_override().has_value()) {
+     return nullptr;
+   }
++  // Omarchy: incognito windows keep the Omarchy theme (see
++  // ThemeService::GetColorProviderKey); any other theme is left out as before.
++  if (IsIncognitoBrowser()) {
++    auto* supplier =
++        ThemeServiceFactory::GetForProfile(browser_view_->browser()->GetProfile())
++            ->GetThemeSupplier();
++    return supplier && supplier->get_theme_type() ==
++                           ui::ColorProviderKey::ThemeInitializerSupplier::
++                               ThemeType::kOmarchy
++               ? supplier
++               : nullptr;
++  }
+ 
+   BrowserWindowInterface* browser = browser_view_->browser();
+   auto* app_controller = web_app::AppBrowserController::From(browser);
+--- a/chrome/browser/ui/webui/ntp/ntp_resource_cache.cc
++++ b/chrome/browser/ui/webui/ntp/ntp_resource_cache.cc
+@@ -453,12 +453,21 @@
+   substitutions["themeId"] =
+       profile_->GetPrefs()->GetString(prefs::kCurrentThemeID);
+ 
+-  // Colors.
+-  auto key = native_theme->GetColorProviderKey(nullptr);
+-  key.color_mode = ui::ColorProviderKey::ColorMode::kDark;
+-  const ui::ColorProvider& cp = *ui::ColorProviderManager::Get().GetColorProviderFor(key);
+-  substitutions["colorBackground"] = color_utils::SkColorToRgbaString(
+-      GetThemeColor(native_theme, cp, kColorNewTabPageBackground));
++  // Colors. Omarchy: taken from the tab's own colour provider, which carries
++  // the browser theme, so the page matches a normal window's new tab page.
++  // Chromium built a separate always-dark provider from the system defaults
++  // here, which left the page in Chromium's own navy whatever the theme.
++  const ui::ColorProvider& cp = web_contents->GetColorProvider();
++  const SkColor background =
++      GetThemeColor(native_theme, cp, kColorNewTabPageBackground);
++  const SkColor text = GetThemeColor(native_theme, cp, kColorNewTabPageText);
++  substitutions["colorBackground"] =
++      color_utils::SkColorToRgbaString(background);
++  substitutions["colorText"] = color_utils::SkColorToRgbaString(text);
++  substitutions["colorLink"] = color_utils::SkColorToRgbaString(
++      GetThemeColor(native_theme, cp, kColorNewTabPageLink));
++  substitutions["colorSurface"] = color_utils::SkColorToRgbaString(
++      color_utils::AlphaBlend(text, background, 0.08f));
+   substitutions["backgroundPosition"] = GetNewTabBackgroundPositionCSS(tp);
+   substitutions["backgroundTiling"] = GetNewTabBackgroundTilingCSS(tp);
+ 
+--- a/chrome/browser/resources/new_tab_page_incognito_guest/incognito_tab_theme.css
++++ b/chrome/browser/resources/new_tab_page_incognito_guest/incognito_tab_theme.css
+@@ -2,6 +2,13 @@
+  * Use of this source code is governed by a BSD-style license that can be
+  * found in the LICENSE file. */
+ 
++/* Omarchy: theme colours for incognito_tab.css, which loads after this. */
++:root {
++  --omarchy-text: $i18n{colorText};
++  --omarchy-link: $i18n{colorLink};
++  --omarchy-surface: $i18n{colorSurface};
++}
++
+ html {
+   background-attachment: fixed;
+   background-color: $i18n{colorBackground};
+--- a/chrome/browser/resources/new_tab_page_incognito_guest/incognito_tab.css
++++ b/chrome/browser/resources/new_tab_page_incognito_guest/incognito_tab.css
+@@ -15,7 +15,7 @@
+ /** Typography -------------------------------------------------------------- */
+ 
+ .content {
+-  color: rgb(232, 234, 237);  /* --google-grey-200 */
++  color: var(--omarchy-text, rgb(232, 234, 237));  /* --google-grey-200 */
+   font-size: calc(100% - 2px);
+   line-height: calc(100% + 6px);
+   min-width: 240px;
+@@ -28,7 +28,7 @@
+ }
+ 
+ em {
+-  color: white;
++  color: var(--omarchy-text, white);
+   font-style: normal;
+ }
+ 
+@@ -48,8 +48,14 @@
+ 
+ /** Icon -------------------------------------------------------------------- */
+ 
++/* Omarchy: the splash is drawn as a mask so the circle takes the theme's text
++ * colour; the hat and glasses are cut out of it and show the background. */
+ .icon {
+-  content: url(../../../../ui/webui/resources/images/incognito_splash.svg);
++  -webkit-mask-image: url(../../../../ui/webui/resources/images/incognito_splash.svg);
++  -webkit-mask-position: center;
++  -webkit-mask-repeat: no-repeat;
++  -webkit-mask-size: contain;
++  background-color: var(--omarchy-text, rgb(218, 220, 224));
+   height: 120px;
+   width: 120px;
+ }
+@@ -96,7 +102,7 @@
+ 
+ #cookie-controls {
+   align-items: center;
+-  background-color: rgb(40, 40, 40); /* var(--neutral-container) */
++  background-color: var(--omarchy-surface, rgb(40, 40, 40)); /* var(--neutral-container) */
+   border-radius: 4px;
+   box-sizing: border-box;
+   display: flex;
+@@ -119,7 +125,7 @@
+ }
+ 
+ #cookie-controls-header svg {
+-  fill: rgba(234, 240, 249, 1);
++  fill: var(--omarchy-text, rgba(234, 240, 249, 1));
+   height: 20px;
+   margin-right: 8px;
+   vertical-align: top;
+@@ -133,7 +139,7 @@
+ 
+ .learn-more-button,
+ #cookie-controls-description a {
+-  color: rgb(138, 180, 248);
++  color: var(--omarchy-link, rgb(138, 180, 248));
+ }
+ 
+ /** Layout ------------------------------------------------------------------ */
