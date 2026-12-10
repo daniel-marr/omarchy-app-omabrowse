@@ -1,0 +1,13 @@
+--- a/chrome/browser/omarchy/omarchy_theme_supplier.cc
++++ b/chrome/browser/omarchy/omarchy_theme_supplier.cc
+@@ -231,7 +231,9 @@
+     mixer[ui::kColorSysStateHoverOnSubtle] = {hover_overlay};
+     mixer[kColorHoverButtonBackgroundHovered] = {hover_overlay};
+     mixer[kColorToolbarInkDropHover] = {hover_overlay};
+-    mixer[kColorDownloadBubbleRowHover] = {*background_};
++    // The download bubble's rows paint their hover ink drop at full opacity
++    // over the file name and status, so it must be the translucent overlay.
++    mixer[kColorDownloadBubbleRowHover] = {hover_overlay};
+     mixer[kColorTabBackgroundInactiveHoverFrameActive] = {*background_};
+     mixer[kColorTabBackgroundInactiveHoverFrameInactive] = {*background_};
+     mixer[kColorOmniboxResultsBackgroundHovered] = {*background_};
