@@ -1,0 +1,198 @@
+--- a/ui/gfx/platform_font_skia.h
++++ b/ui/gfx/platform_font_skia.h
+@@ -46,6 +46,12 @@
+   //
+   static void SetDefaultFontDescription(const std::string& font_description);
+ 
++  // Omarchy: replaces the family of the default (interface) font, keeping the
++  // toolkit's size, weight and style. Empty restores the toolkit's family.
++  // Call ReloadDefaultFont() afterwards for an already loaded default font.
++  static void SetUiFontFamilyOverride(const std::string& family);
++  static bool HasUiFontFamilyOverride();
++
+   // Overridden from PlatformFont:
+   Font DeriveFont(int size_delta,
+                   int style,
+@@ -118,6 +124,7 @@
+ 
+   // A font description string of the format used by FontList.
+   static std::string* default_font_description_;
++  static std::string* ui_font_family_override_;
+ };
+ 
+ }  // namespace gfx
+--- a/ui/gfx/platform_font_skia.cc
++++ b/ui/gfx/platform_font_skia.cc
+@@ -95,6 +95,7 @@
+ }  // namespace
+ 
+ std::string* PlatformFontSkia::default_font_description_ = NULL;
++std::string* PlatformFontSkia::ui_font_family_override_ = nullptr;
+ 
+ ////////////////////////////////////////////////////////////////////////////////
+ // PlatformFontSkia, public:
+@@ -202,6 +203,10 @@
+     params = gfx::GetFontRenderParams(FontRenderParamsQuery(), nullptr);
+   }
+ 
++  if (ui_font_family_override_) {
++    family = *ui_font_family_override_;
++  }
++
+   bool success = false;
+   sk_sp<SkTypeface> typeface =
+       CreateSkTypeface(style & Font::ITALIC, weight, &family, &success);
+@@ -230,6 +235,18 @@
+ }
+ 
+ // static
++void PlatformFontSkia::SetUiFontFamilyOverride(const std::string& family) {
++  delete ui_font_family_override_;
++  ui_font_family_override_ =
++      family.empty() ? nullptr : new std::string(family);
++}
++
++// static
++bool PlatformFontSkia::HasUiFontFamilyOverride() {
++  return ui_font_family_override_ != nullptr;
++}
++
++// static
+ void PlatformFontSkia::SetDefaultFontDescription(
+     const std::string& font_description) {
+   delete default_font_description_;
+--- a/ui/base/webui/web_ui_util.cc
++++ b/ui/base/webui/web_ui_util.cc
+@@ -29,6 +29,9 @@
+ #include "ui/base/window_open_disposition_utils.h"
+ #include "ui/gfx/codec/png_codec.h"
+ #include "ui/gfx/font.h"
++#if BUILDFLAG(IS_LINUX)
++#include "ui/gfx/platform_font_skia.h"
++#endif
+ #include "ui/strings/grit/app_locale_settings.h"
+ #include "ui/webui/resources/grit/webui_resources.h"
+ #include "url/gurl.h"
+@@ -45,6 +48,11 @@
+ 
+ std::string GetFontFamilyMd() {
+ #if BUILDFLAG(IS_LINUX)
++  // Omarchy: with the Omarchy font the browser's own pages use it too, so
++  // Roboto must not come first.
++  if (gfx::PlatformFontSkia::HasUiFontFamilyOverride()) {
++    return GetFontFamily();
++  }
+   return "Roboto, " + GetFontFamily();
+ #else
+   return GetFontFamily();
+--- a/chrome/common/pref_names.h
++++ b/chrome/common/pref_names.h
+@@ -521,6 +521,11 @@
+ inline constexpr char kOmarchyForceRoundedCorners[] =
+     "omarchy.force_rounded_corners";
+ 
++// A boolean Local State pref, true to draw the browser's interface and its own
++// pages in Omarchy's font (the fontconfig "monospace" family, which
++// `omarchy font set` changes). Read once at startup.
++inline constexpr char kOmarchyUseOmarchyFont[] = "omarchy.use_omarchy_font";
++
+ // A boolean pref set to true to make omarchy.org follow the desktop theme:
+ // pages on that site switch to the matching site theme when it changes.
+ // Ignored without an Omarchy theme.
+--- a/chrome/browser/prefs/browser_prefs.cc
++++ b/chrome/browser/prefs/browser_prefs.cc
+@@ -1794,6 +1794,7 @@
+   breadcrumbs::RegisterPrefs(registry);
+   browser_shutdown::RegisterPrefs(registry);
+   BrowserProcessImpl::RegisterPrefs(registry);
++  registry->RegisterBooleanPref(prefs::kOmarchyUseOmarchyFont, true);
+   registry->RegisterIntegerPref(
+       prefs::kHeliumCrashReportingMode,
+       static_cast<int>(helium::CrashReportingMode::kAsk));
+--- a/chrome/browser/chrome_browser_main_linux.cc
++++ b/chrome/browser/chrome_browser_main_linux.cc
+@@ -19,6 +19,11 @@
+ #include "chrome/browser/browser_process.h"
+ #include "chrome/browser/lifetime/application_lifetime_desktop.h"
+ #include "chrome/common/chrome_features.h"
++#include "chrome/common/pref_names.h"
++#include "components/prefs/pref_service.h"
++#include "ui/base/resource/resource_bundle.h"
++#include "ui/gfx/font_render_params.h"
++#include "ui/gfx/platform_font_skia.h"
+ #include "components/password_manager/core/browser/password_manager_switches.h"
+ #include "content/public/browser/browser_thread.h"
+ #include "device/bluetooth/dbus/bluez_dbus_manager.h"
+@@ -128,6 +133,21 @@
+   }
+ #endif
+ 
++  // Omarchy: draw the interface in Omarchy's font, the fontconfig "monospace"
++  // family that `omarchy font set` changes, at the toolkit's size. Done before
++  // the first window, so nothing has laid out text in the toolkit's font yet.
++  if (g_browser_process->local_state()->GetBoolean(
++          prefs::kOmarchyUseOmarchyFont)) {
++    gfx::FontRenderParamsQuery query;
++    query.families = {"monospace"};
++    std::string family;
++    gfx::GetFontRenderParams(query, &family);
++    gfx::PlatformFontSkia::SetUiFontFamilyOverride(
++        family.empty() ? std::string("monospace") : family);
++    gfx::PlatformFontSkia::ReloadDefaultFont();
++    ui::ResourceBundle::GetSharedInstance().ReloadFonts();
++  }
++
+   ChromeBrowserMainPartsPosix::PreProfileInit();
+ }
+ 
+--- a/chrome/browser/extensions/api/settings_private/prefs_util.cc
++++ b/chrome/browser/extensions/api/settings_private/prefs_util.cc
+@@ -334,6 +334,8 @@
+       settings_api::PrefType::kBoolean;
+   (*s_allowlist)[::prefs::kOmarchyForceRoundedCorners] =
+       settings_api::PrefType::kBoolean;
++  (*s_allowlist)[::prefs::kOmarchyUseOmarchyFont] =
++      settings_api::PrefType::kBoolean;
+   (*s_allowlist)[::prefs::kOmarchySiteThemeFollow] =
+       settings_api::PrefType::kBoolean;
+ 
+--- a/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts
++++ b/chrome/browser/resources/settings/appearance_page/appearance_page.html.ts
+@@ -78,6 +78,11 @@
+           sub-label="$i18n{omarchyForceRoundedDescription}">
+       </settings-toggle-button>
+     </div>
++    <settings-toggle-button class="hr" id="omarchyFontToggle"
++        pref-key="omarchy.use_omarchy_font"
++        label="$i18n{omarchyUseFont}"
++        sub-label="$i18n{omarchyUseFontDescription}">
++    </settings-toggle-button>
+     <settings-toggle-button class="hr"
+         ?hidden="${!this.showNativeFrameMaterialsOption_}"
+         pref-key="helium.browser.native_frame_materials"
+--- a/chrome/app/settings_strings.grdp
++++ b/chrome/app/settings_strings.grdp
+@@ -356,6 +356,12 @@
+     <message name="IDS_SETTINGS_OMARCHY_FORCE_ROUNDED_DESCRIPTION" desc="Sub-label for the toggle shown while an Omarchy theme is active, explaining what happens when it is off.">
+       When off, corners follow the window rounding of the current Omarchy theme
+     </message>
++    <message name="IDS_SETTINGS_OMARCHY_USE_FONT" desc="Label for the toggle that draws the browser's tabs, menus and own pages in the font chosen in Omarchy.">
++      Use Omarchy font
++    </message>
++    <message name="IDS_SETTINGS_OMARCHY_USE_FONT_DESCRIPTION" desc="Sub-label for the Omarchy font toggle, saying what it changes and when.">
++      Tabs, menus and the browser's own pages use the font set in Omarchy. Websites keep their own fonts. Takes effect after a restart
++    </message>
+     <message name="IDS_SETTINGS_NATIVE_FRAME_MATERIALS" desc="Label for the toggle which enables or disables native system materials on the browser frame.">
+       Use native frame materials (experimental)
+     </message>
+--- a/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
++++ b/chrome/browser/ui/webui/settings/settings_localized_strings_provider.cc
+@@ -603,6 +603,8 @@
+       {"omarchyForceRounded", IDS_SETTINGS_OMARCHY_FORCE_ROUNDED},
+       {"omarchyForceRoundedDescription",
+        IDS_SETTINGS_OMARCHY_FORCE_ROUNDED_DESCRIPTION},
++      {"omarchyUseFont", IDS_SETTINGS_OMARCHY_USE_FONT},
++      {"omarchyUseFontDescription", IDS_SETTINGS_OMARCHY_USE_FONT_DESCRIPTION},
+       {"nativeFrameMaterials", IDS_SETTINGS_NATIVE_FRAME_MATERIALS},
+       {"nativeFrameMaterialsDescription",
+        IDS_SETTINGS_NATIVE_FRAME_MATERIALS_DESCRIPTION},
