@@ -1,0 +1,309 @@
+--- a/chrome/browser/omarchy/omarchy_theme_supplier.h
++++ b/chrome/browser/omarchy/omarchy_theme_supplier.h
+@@ -61,8 +61,8 @@
+   std::map<int, SkColor> colors_;
+   // Palette entries used by AddColorMixers(), when the theme provides them.
+   std::optional<SkColor> accent_;
+-  std::optional<SkColor> background_;
+-  std::optional<SkColor> dark_background_;
++  std::optional<SkColor> page_;
++  std::optional<SkColor> surface_;
+   std::optional<SkColor> lighter_background_;
+   std::optional<SkColor> foreground_;
+   std::optional<SkColor> bright_foreground_;
+--- a/chrome/browser/omarchy/omarchy_theme_supplier.cc
++++ b/chrome/browser/omarchy/omarchy_theme_supplier.cc
+@@ -27,17 +27,17 @@
+ using ThemeType = ui::ColorProviderKey::ThemeInitializerSupplier::ThemeType;
+ 
+ constexpr ColorMapping kMappings[] = {
+-    // The frame (the tab sidebar) and the toolbar take the page background,
+-    // so the whole window reads as one surface, focused or not (Hyprland's
+-    // border shows focus). The omnibox field sits in them in the dark
+-    // background.
+-    {"background", ThemeProperties::COLOR_FRAME_ACTIVE},
+-    {"background", ThemeProperties::COLOR_FRAME_ACTIVE_INCOGNITO},
+-    {"background", ThemeProperties::COLOR_NTP_HEADER},
+-    {"background", ThemeProperties::COLOR_FRAME_INACTIVE},
+-    {"background", ThemeProperties::COLOR_FRAME_INACTIVE_INCOGNITO},
+-    {"background", ThemeProperties::COLOR_TOOLBAR},
+-    {"background", ThemeProperties::COLOR_NTP_BACKGROUND},
++    // The page is the palette's darker background, and the frame (the tab
++    // sidebar) and the toolbar take the same colour, so the whole window reads
++    // as one surface, focused or not (Hyprland's border shows focus). The
++    // omnibox field sits in them as a box in the palette's background.
++    {"dark_background", ThemeProperties::COLOR_FRAME_ACTIVE},
++    {"dark_background", ThemeProperties::COLOR_FRAME_ACTIVE_INCOGNITO},
++    {"dark_background", ThemeProperties::COLOR_NTP_HEADER},
++    {"dark_background", ThemeProperties::COLOR_FRAME_INACTIVE},
++    {"dark_background", ThemeProperties::COLOR_FRAME_INACTIVE_INCOGNITO},
++    {"dark_background", ThemeProperties::COLOR_TOOLBAR},
++    {"dark_background", ThemeProperties::COLOR_NTP_BACKGROUND},
+     {"foreground", ThemeProperties::COLOR_TOOLBAR_TEXT},
+     {"foreground", ThemeProperties::COLOR_TOOLBAR_BUTTON_ICON},
+     {"foreground", ThemeProperties::COLOR_BOOKMARK_TEXT},
+@@ -131,12 +131,15 @@
+   if (auto it = theme.colors.find("accent"); it != theme.colors.end()) {
+     accent_ = to_sk(it->second);
+   }
+-  if (auto it = theme.colors.find("background"); it != theme.colors.end()) {
+-    background_ = to_sk(it->second);
+-  }
++  // The page (new tab page, internal pages, and the frame and toolbar around
++  // them) is the palette's darker background; cards, popups, menus and the
++  // omnibox field are boxes on it in the palette's background.
+   if (auto it = theme.colors.find("dark_background");
+       it != theme.colors.end()) {
+-    dark_background_ = to_sk(it->second);
++    page_ = to_sk(it->second);
++  }
++  if (auto it = theme.colors.find("background"); it != theme.colors.end()) {
++    surface_ = to_sk(it->second);
+   }
+   if (auto it = theme.colors.find("lighter_background");
+       it != theme.colors.end()) {
+@@ -160,7 +163,7 @@
+   // four properties, so both show the current tab as a highlight.
+   if (accent_) {
+     const SkColor on_accent = color_utils::PickContrastingColor(
+-        dark_background_.value_or(background_.value_or(SK_ColorBLACK)),
++        page_.value_or(surface_.value_or(SK_ColorBLACK)),
+         foreground_.value_or(SK_ColorWHITE), *accent_);
+     colors_[ThemeProperties::COLOR_TAB_BACKGROUND_ACTIVE_FRAME_ACTIVE] =
+         *accent_;
+@@ -194,42 +197,42 @@
+     // The focus ring is computed from the seed palette, so set its state colour too.
+     mixer[ui::kColorSysStateFocusRing] = {*accent_};
+   }
+-  if (background_) {
++  if (page_) {
+     // Internal pages (Settings, History, Extensions and the rest) use the same
+     // background as the new tab page instead of a surface derived from the
+     // seed colour.
+-    mixer[kColorWebuiPageBackground] = {*background_};
+-    mixer[kColorSettingsWebuiPageBackground] = {*background_};
+-    // Side panel cards and dialogs (Customize OmaBrowse, bookmarks, history,
+-    // reading list) take the same surface, so they sit on the panel the way
+-    // a page sits beside the frame.
+-    mixer[kColorSidePanelCardBackground] = {*background_};
+-    mixer[kColorSidePanelDialogBackground] = {*background_};
++    mixer[kColorWebuiPageBackground] = {*page_};
++    mixer[kColorSettingsWebuiPageBackground] = {*page_};
++    // The side panel body is a page too, so it matches the frame beside it;
++    // its cards and dialogs are boxes on it (below).
++    mixer[kColorSidePanelBackground] = {*page_};
++    mixer[kColorSidePanelContentBackground] = {*page_};
+     // The "No access needed" box in the Extensions popup is a card inside a
+-    // bubble, so it takes the card surface too.
+-    mixer[kColorExtensionsMenuContainerBackground] = {*background_};
++    // bubble, so it is inset in the page colour.
++    mixer[kColorExtensionsMenuContainerBackground] = {*page_};
+     // Cards inside other popups: tab search results, the profile menu's
+     // identity block and the download bubble's info box.
+-    mixer[kColorTabSearchCardBackground] = {*background_};
+-    mixer[kColorProfileMenuIdentityInfoBackground] = {*background_};
+-    mixer[kColorDownloadBubbleInfoBackground] = {*background_};
+-    // Hover and selection highlights take the page surface too, so a hovered
+-    // row in a menu, a bubble, the omnibox dropdown, the sidebar or a WebUI
+-    // page lifts to the same colour everywhere. The two sys hover IDs are
++    mixer[kColorTabSearchCardBackground] = {*page_};
++    mixer[kColorProfileMenuIdentityInfoBackground] = {*page_};
++    mixer[kColorDownloadBubbleInfoBackground] = {*page_};
++    // Hover and selection highlights lift to the lighter background, so a
++    // hovered row in a menu, a bubble, the omnibox dropdown, the sidebar or a
++    // WebUI page lifts to the same colour everywhere. The two sys hover IDs are
+     // translucent by default and feed most views ink drops and the WebUI
+     // --cr-hover-background-color variable (Settings menus and lists).
+-    mixer[ui::kColorMenuSelectionBackground] = {*background_};
+-    mixer[ui::kColorMenuItemBackgroundHighlighted] = {*background_};
+-    mixer[ui::kColorMenuItemBackgroundSelected] = {*background_};
+-    mixer[ui::kColorMenuButtonBackgroundSelected] = {*background_};
++    const SkColor highlight = lighter_background_.value_or(*page_);
++    mixer[ui::kColorMenuSelectionBackground] = {highlight};
++    mixer[ui::kColorMenuItemBackgroundHighlighted] = {highlight};
++    mixer[ui::kColorMenuItemBackgroundSelected] = {highlight};
++    mixer[ui::kColorMenuButtonBackgroundSelected] = {highlight};
+     // Ink drops paint these four as a layer over the control, so an opaque
+     // colour would hide the text beneath. They are a translucent overlay that
+     // lands exactly on the raised surface (the search field, a selected menu
+     // row) over a card, so a hovered row stands out from the page behind it,
+     // and lifts any other surface by the same step.
+     const SkColor hover_overlay = HoverOverlayFor(
+-        dark_background_.value_or(*background_),
+-        lighter_background_.value_or(*background_));
++        surface_.value_or(*page_),
++        lighter_background_.value_or(*page_));
+     mixer[ui::kColorSysStateHover] = {hover_overlay};
+     mixer[ui::kColorSysStateHoverOnSubtle] = {hover_overlay};
+     mixer[kColorHoverButtonBackgroundHovered] = {hover_overlay};
+@@ -240,49 +243,50 @@
+     // The frame is the page background, so a hovered tab lifts to the
+     // lighter background to show against it.
+     mixer[kColorTabBackgroundInactiveHoverFrameActive] = {
+-        lighter_background_.value_or(*background_)};
++        lighter_background_.value_or(*page_)};
+     mixer[kColorTabBackgroundInactiveHoverFrameInactive] = {
+-        lighter_background_.value_or(*background_)};
+-    mixer[kColorOmniboxResultsBackgroundHovered] = {*background_};
+-    mixer[kColorOmniboxResultsBackgroundSelected] = {*background_};
++        lighter_background_.value_or(*page_)};
++    mixer[kColorOmniboxResultsBackgroundHovered] = {highlight};
++    mixer[kColorOmniboxResultsBackgroundSelected] = {highlight};
+   }
+-  if (dark_background_) {
++  if (surface_) {
+     // The omnibox field itself. The COLOR_OMNIBOX_BACKGROUND property only
+     // reaches the results dropdown; the field derives from the toolbar
+     // colour, lightened until it reaches a minimum contrast, which lands on a
+     // grey the theme never defines. The hovered variant derives from this ID.
+-    mixer[kColorToolbarBackgroundSubtleEmphasis] = {*dark_background_};
+-    mixer[kColorLocationBarBackground] = {*dark_background_};
++    mixer[kColorToolbarBackgroundSubtleEmphasis] = {*surface_};
++    mixer[kColorLocationBarBackground] = {*surface_};
+     // The side panel search field matches the omnibox.
+-    mixer[kColorSidePanelSearchFieldBackground] = {*dark_background_};
++    mixer[kColorSidePanelSearchFieldBackground] = {*surface_};
+     // The permission chip in the omnibox derives from the active tab colours,
+     // which now carry the accent, so it keeps the omnibox colour instead.
+-    mixer[kColorOmniboxChipBackground] = {*dark_background_};
++    mixer[kColorOmniboxChipBackground] = {*surface_};
+   }
+-  if (dark_background_) {
+-    // Menus take the frame and toolbar colour they drop out of. The hovered
+-    // row, the menu buttons and the context menus all derive from this ID, so
+-    // they follow along.
+-    mixer[ui::kColorMenuBackground] = {*dark_background_};
++  if (surface_) {
++    // Menus are boxes over the page, in the same colour as the omnibox field
++    // and the cards. The hovered row, the menu buttons and the context menus
++    // all derive from this ID, so they follow along.
++    mixer[ui::kColorMenuBackground] = {*surface_};
+     // Bubbles (Extensions, page info, downloads, profile) and dialogs are
+     // the other popups that hang off the toolbar, and take the same colour.
+-    mixer[ui::kColorBubbleBackground] = {*dark_background_};
+-    mixer[ui::kColorDialogBackground] = {*dark_background_};
++    mixer[ui::kColorBubbleBackground] = {*surface_};
++    mixer[ui::kColorDialogBackground] = {*surface_};
+     // Popups with their own background ID rather than the bubble one: the
+     // tab search bubble, the profile menu, the omnibox results dropdown, the
+     // find bar, tab hover cards, tooltips and the status bubble.
+-    mixer[kColorTabSearchBackground] = {*dark_background_};
+-    mixer[kColorTabSearchFooterBackground] = {*dark_background_};
+-    mixer[kColorProfileMenuBackground] = {*dark_background_};
+-    mixer[kColorOmniboxResultsBackground] = {*dark_background_};
+-    mixer[kColorFindBarBackground] = {*dark_background_};
+-    mixer[kColorTabHoverCardBackground] = {*dark_background_};
+-    mixer[ui::kColorTooltipBackground] = {*dark_background_};
+-    mixer[kColorStatusBubbleBackgroundFrameActive] = {*dark_background_};
+-    mixer[kColorStatusBubbleBackgroundFrameInactive] = {*dark_background_};
+-    // The side panel body behind the cards matches the toolbar it hangs from.
+-    mixer[kColorSidePanelBackground] = {*dark_background_};
+-    mixer[kColorSidePanelContentBackground] = {*dark_background_};
++    mixer[kColorTabSearchBackground] = {*surface_};
++    mixer[kColorTabSearchFooterBackground] = {*surface_};
++    mixer[kColorProfileMenuBackground] = {*surface_};
++    mixer[kColorOmniboxResultsBackground] = {*surface_};
++    mixer[kColorFindBarBackground] = {*surface_};
++    mixer[kColorTabHoverCardBackground] = {*surface_};
++    mixer[ui::kColorTooltipBackground] = {*surface_};
++    mixer[kColorStatusBubbleBackgroundFrameActive] = {*surface_};
++    mixer[kColorStatusBubbleBackgroundFrameInactive] = {*surface_};
++    // Side panel cards and dialogs (Customize OmaBrowse, bookmarks, history,
++    // reading list) are boxes on the panel's page colour.
++    mixer[kColorSidePanelCardBackground] = {*surface_};
++    mixer[kColorSidePanelDialogBackground] = {*surface_};
+   }
+   if (foreground_) {
+     // Most icons derive from these, so the whole UI icon set follows the theme.
+@@ -302,14 +306,14 @@
+   // Internal pages (Settings, History, Downloads, Extensions, Bookmarks, the
+   // password manager) take their colours from the Material "sys" tokens
+   // through chrome://theme/colors.css, so the palette is mapped onto those
+-  // tokens with the same roles as the native UI: the page is the background,
+-  // cards and dialogs are the toolbar and menu colour, raised fields and
+-  // selected rows are the lighter background, and dividers are the dark
+-  // foreground.
+-  if (background_) {
+-    mixer[ui::kColorSysSurface] = {*background_};
++  // tokens with the same roles as the native UI: the page is the darker
++  // background, cards and dialogs are boxes in the background colour (as are
++  // menus and the omnibox field), raised fields and selected rows are the
++  // lighter background, and dividers are the dark foreground.
++  if (page_) {
++    mixer[ui::kColorSysSurface] = {*page_};
+   }
+-  if (dark_background_) {
++  if (surface_) {
+     for (const ui::ColorId id : std::initializer_list<ui::ColorId>{
+              ui::kColorSysSurface1, ui::kColorSysSurface2,
+              ui::kColorSysSurface3, ui::kColorSysSurface4,
+@@ -317,7 +321,7 @@
+              ui::kColorSysBase, ui::kColorSysInverseOnSurface,
+              kColorWebuiCardBackground, kColorWebuiDialogBackground,
+              kColorSettingsSectionBackground}) {
+-      mixer[id] = {*dark_background_};
++      mixer[id] = {*surface_};
+     }
+   }
+   if (lighter_background_) {
+@@ -336,7 +340,7 @@
+   if (foreground_) {
+     const SkColor secondary = SecondaryForegroundFor(
+         *foreground_, dark_foreground_,
+-        dark_background_.value_or(background_.value_or(SK_ColorBLACK)));
++        surface_.value_or(page_.value_or(SK_ColorBLACK)));
+     mixer[ui::kColorSysOnSurfaceSubtle] = {secondary};
+     mixer[ui::kColorSysOnSurfaceSecondary] = {secondary};
+     mixer[ui::kColorSysOnSurfaceVariant] = {secondary};
+@@ -358,7 +362,7 @@
+     }
+     // Text and icons drawn on the accent itself, such as a toggle's knob.
+     mixer[ui::kColorSysOnPrimary] = {color_utils::PickContrastingColor(
+-        dark_background_.value_or(background_.value_or(SK_ColorBLACK)),
++        page_.value_or(surface_.value_or(SK_ColorBLACK)),
+         foreground_.value_or(SK_ColorWHITE), *accent_)};
+   }
+ }
+--- a/chrome/browser/omarchy/omarchy_theme_supplier_unittest.cc
++++ b/chrome/browser/omarchy/omarchy_theme_supplier_unittest.cc
+@@ -25,17 +25,18 @@
+       base::MakeRefCounted<OmarchyThemeSupplier>(theme);
+ 
+   SkColor color = 0;
+-  // The frame and the toolbar take the page background, focused or not.
++  // The page is the darker background, and the frame and the toolbar match
++  // it, focused or not.
++  ASSERT_TRUE(
++      supplier->GetColor(ThemeProperties::COLOR_NTP_BACKGROUND, &color));
++  EXPECT_EQ(color, SkColorSetRGB(0x16, 0x16, 0x22));
+   ASSERT_TRUE(supplier->GetColor(ThemeProperties::COLOR_FRAME_ACTIVE, &color));
+-  EXPECT_EQ(color, SkColorSetRGB(0x1e, 0x1e, 0x2e));
++  EXPECT_EQ(color, SkColorSetRGB(0x16, 0x16, 0x22));
+   ASSERT_TRUE(
+       supplier->GetColor(ThemeProperties::COLOR_FRAME_INACTIVE, &color));
+-  EXPECT_EQ(color, SkColorSetRGB(0x1e, 0x1e, 0x2e));
++  EXPECT_EQ(color, SkColorSetRGB(0x16, 0x16, 0x22));
+   ASSERT_TRUE(supplier->GetColor(ThemeProperties::COLOR_TOOLBAR, &color));
+-  EXPECT_EQ(color, SkColorSetRGB(0x1e, 0x1e, 0x2e));
+-  ASSERT_TRUE(
+-      supplier->GetColor(ThemeProperties::COLOR_NTP_BACKGROUND, &color));
+-  EXPECT_EQ(color, SkColorSetRGB(0x1e, 0x1e, 0x2e));
++  EXPECT_EQ(color, SkColorSetRGB(0x16, 0x16, 0x22));
+ }
+ 
+ TEST(OmarchyThemeSupplierTest, ActiveTabTakesAccentWithInvertedText) {
+--- a/chrome/browser/ui/webui/theme_source.cc
++++ b/chrome/browser/ui/webui/theme_source.cc
+@@ -536,8 +536,10 @@
+   if (omarchy::OmarchyTheme::GetInstance()->has_theme()) {
+     const auto& colors = omarchy::OmarchyTheme::GetInstance()->colors().colors;
+     static constexpr std::pair<const char*, const char*> kVars[] = {
+-        {"background", "--omarchy-surface-page"},
+-        {"dark_background", "--omarchy-surface-card"},
++        // The page is the darker background and cards are boxes on it in the
++        // background colour, as in the native UI (OmarchyThemeSupplier).
++        {"dark_background", "--omarchy-surface-page"},
++        {"background", "--omarchy-surface-card"},
+         {"lighter_background", "--omarchy-surface-raised"},
+         {"dark_foreground", "--omarchy-outline"},
+         {"foreground", "--omarchy-foreground"},
