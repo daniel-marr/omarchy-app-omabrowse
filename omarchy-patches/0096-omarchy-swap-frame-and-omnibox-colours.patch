@@ -1,0 +1,76 @@
+--- a/chrome/browser/omarchy/omarchy_theme_supplier.cc
++++ b/chrome/browser/omarchy/omarchy_theme_supplier.cc
+@@ -27,13 +27,16 @@
+ using ThemeType = ui::ColorProviderKey::ThemeInitializerSupplier::ThemeType;
+ 
+ constexpr ColorMapping kMappings[] = {
+-    {"dark_background", ThemeProperties::COLOR_FRAME_ACTIVE},
+-    {"dark_background", ThemeProperties::COLOR_FRAME_ACTIVE_INCOGNITO},
+-    {"dark_background", ThemeProperties::COLOR_NTP_HEADER},
+-    {"darker_background", ThemeProperties::COLOR_FRAME_INACTIVE},
+-    {"darker_background", ThemeProperties::COLOR_FRAME_INACTIVE_INCOGNITO},
++    // The frame (the tab sidebar) and the toolbar take the lighter
++    // background, and the omnibox field sits in them in the dark background.
++    // An unfocused window steps down to the dark background.
++    {"lighter_background", ThemeProperties::COLOR_FRAME_ACTIVE},
++    {"lighter_background", ThemeProperties::COLOR_FRAME_ACTIVE_INCOGNITO},
++    {"lighter_background", ThemeProperties::COLOR_NTP_HEADER},
++    {"dark_background", ThemeProperties::COLOR_FRAME_INACTIVE},
++    {"dark_background", ThemeProperties::COLOR_FRAME_INACTIVE_INCOGNITO},
+     // Header matches the sidebar (frame) instead of the page background.
+-    {"dark_background", ThemeProperties::COLOR_TOOLBAR},
++    {"lighter_background", ThemeProperties::COLOR_TOOLBAR},
+     {"background", ThemeProperties::COLOR_NTP_BACKGROUND},
+     {"foreground", ThemeProperties::COLOR_TOOLBAR_TEXT},
+     {"foreground", ThemeProperties::COLOR_TOOLBAR_BUTTON_ICON},
+@@ -239,18 +242,18 @@
+     mixer[kColorOmniboxResultsBackgroundHovered] = {*background_};
+     mixer[kColorOmniboxResultsBackgroundSelected] = {*background_};
+   }
+-  if (lighter_background_) {
++  if (dark_background_) {
+     // The omnibox field itself. The COLOR_OMNIBOX_BACKGROUND property only
+     // reaches the results dropdown; the field derives from the toolbar
+     // colour, lightened until it reaches a minimum contrast, which lands on a
+     // grey the theme never defines. The hovered variant derives from this ID.
+-    mixer[kColorToolbarBackgroundSubtleEmphasis] = {*lighter_background_};
+-    mixer[kColorLocationBarBackground] = {*lighter_background_};
++    mixer[kColorToolbarBackgroundSubtleEmphasis] = {*dark_background_};
++    mixer[kColorLocationBarBackground] = {*dark_background_};
+     // The side panel search field matches the omnibox.
+-    mixer[kColorSidePanelSearchFieldBackground] = {*lighter_background_};
++    mixer[kColorSidePanelSearchFieldBackground] = {*dark_background_};
+     // The permission chip in the omnibox derives from the active tab colours,
+     // which now carry the accent, so it keeps the omnibox colour instead.
+-    mixer[kColorOmniboxChipBackground] = {*lighter_background_};
++    mixer[kColorOmniboxChipBackground] = {*dark_background_};
+   }
+   if (dark_background_) {
+     // Menus take the frame and toolbar colour they drop out of. The hovered
+--- a/chrome/browser/omarchy/omarchy_theme_supplier_unittest.cc
++++ b/chrome/browser/omarchy/omarchy_theme_supplier_unittest.cc
+@@ -17,16 +17,22 @@
+ 
+ TEST(OmarchyThemeSupplierTest, MapsPaletteToThemeProperties) {
+   ThemeColors theme;
+-  theme.colors = {{"dark_background", 0x161622}, {"background", 0x1e1e2e}};
++  theme.colors = {{"dark_background", 0x161622},
++                  {"background", 0x1e1e2e},
++                  {"lighter_background", 0x2a2a3a}};
+ 
+   scoped_refptr<OmarchyThemeSupplier> supplier =
+       base::MakeRefCounted<OmarchyThemeSupplier>(theme);
+ 
+   SkColor color = 0;
+   ASSERT_TRUE(supplier->GetColor(ThemeProperties::COLOR_FRAME_ACTIVE, &color));
+-  EXPECT_EQ(color, SkColorSetRGB(0x16, 0x16, 0x22));
++  EXPECT_EQ(color, SkColorSetRGB(0x2a, 0x2a, 0x3a));
+   // The toolbar matches the frame rather than the page background.
+   ASSERT_TRUE(supplier->GetColor(ThemeProperties::COLOR_TOOLBAR, &color));
++  EXPECT_EQ(color, SkColorSetRGB(0x2a, 0x2a, 0x3a));
++  // An unfocused window steps down to the dark background.
++  ASSERT_TRUE(
++      supplier->GetColor(ThemeProperties::COLOR_FRAME_INACTIVE, &color));
+   EXPECT_EQ(color, SkColorSetRGB(0x16, 0x16, 0x22));
+   ASSERT_TRUE(
+       supplier->GetColor(ThemeProperties::COLOR_NTP_BACKGROUND, &color));
