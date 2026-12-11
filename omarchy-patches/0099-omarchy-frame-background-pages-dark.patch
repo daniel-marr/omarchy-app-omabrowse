@@ -1,0 +1,216 @@
+--- a/chrome/browser/omarchy/omarchy_theme_supplier.h
++++ b/chrome/browser/omarchy/omarchy_theme_supplier.h
+@@ -61,11 +61,12 @@
+   std::map<int, SkColor> colors_;
+   // Palette entries used by AddColorMixers(), when the theme provides them.
+   std::optional<SkColor> accent_;
+-  // The frame and toolbar; pages; popups, menus and the omnibox field; and
+-  // fields raised inside cards (see the constructor).
++  // The frame and toolbar; pages; popups, menus and the omnibox field; cards
++  // on pages; and fields raised inside cards (see the constructor).
+   std::optional<SkColor> frame_;
+   std::optional<SkColor> page_;
+   std::optional<SkColor> surface_;
++  std::optional<SkColor> card_;
+   std::optional<SkColor> raised_;
+   std::optional<SkColor> lighter_background_;
+   std::optional<SkColor> foreground_;
+--- a/chrome/browser/omarchy/omarchy_theme_supplier.cc
++++ b/chrome/browser/omarchy/omarchy_theme_supplier.cc
+@@ -27,17 +27,17 @@
+ using ThemeType = ui::ColorProviderKey::ThemeInitializerSupplier::ThemeType;
+ 
+ constexpr ColorMapping kMappings[] = {
+-    // The frame (the tab sidebar) and the toolbar are the palette's darker
++    // The frame (the tab sidebar) and the toolbar are the palette's
+     // background, focused or not (Hyprland's border shows focus); the omnibox
+-    // field sits in them as a box in the palette's background. Pages are the
+-    // background.
+-    {"dark_background", ThemeProperties::COLOR_FRAME_ACTIVE},
+-    {"dark_background", ThemeProperties::COLOR_FRAME_ACTIVE_INCOGNITO},
+-    {"dark_background", ThemeProperties::COLOR_NTP_HEADER},
+-    {"dark_background", ThemeProperties::COLOR_FRAME_INACTIVE},
+-    {"dark_background", ThemeProperties::COLOR_FRAME_INACTIVE_INCOGNITO},
+-    {"dark_background", ThemeProperties::COLOR_TOOLBAR},
+-    {"background", ThemeProperties::COLOR_NTP_BACKGROUND},
++    // field sits in them in the darker background. Pages are the darker
++    // background too.
++    {"background", ThemeProperties::COLOR_FRAME_ACTIVE},
++    {"background", ThemeProperties::COLOR_FRAME_ACTIVE_INCOGNITO},
++    {"background", ThemeProperties::COLOR_NTP_HEADER},
++    {"background", ThemeProperties::COLOR_FRAME_INACTIVE},
++    {"background", ThemeProperties::COLOR_FRAME_INACTIVE_INCOGNITO},
++    {"background", ThemeProperties::COLOR_TOOLBAR},
++    {"dark_background", ThemeProperties::COLOR_NTP_BACKGROUND},
+     {"foreground", ThemeProperties::COLOR_TOOLBAR_TEXT},
+     {"foreground", ThemeProperties::COLOR_TOOLBAR_BUTTON_ICON},
+     {"foreground", ThemeProperties::COLOR_BOOKMARK_TEXT},
+@@ -131,15 +131,16 @@
+   if (auto it = theme.colors.find("accent"); it != theme.colors.end()) {
+     accent_ = to_sk(it->second);
+   }
+-  // The frame and toolbar are the palette's darker background. Pages (the
+-  // new tab page and the internal pages) are its background, with cards on
+-  // them in the lighter background. Popups, menus and the omnibox field are
+-  // boxes over the frame in the background colour.
+-  if (auto it = theme.colors.find("dark_background");
+-      it != theme.colors.end()) {
++  // The frame and toolbar are the palette's background. Pages (the new tab
++  // page and the internal pages) are its darker background, with cards on
++  // them in the background colour. Popups, menus and the omnibox field are
++  // the darker background too.
++  if (auto it = theme.colors.find("background"); it != theme.colors.end()) {
+     frame_ = to_sk(it->second);
++    card_ = frame_;
+   }
+-  if (auto it = theme.colors.find("background"); it != theme.colors.end()) {
++  if (auto it = theme.colors.find("dark_background");
++      it != theme.colors.end()) {
+     page_ = to_sk(it->second);
+     surface_ = page_;
+   }
+@@ -158,14 +159,9 @@
+       it != theme.colors.end()) {
+     dark_foreground_ = to_sk(it->second);
+   }
+-  // Fields, chips and selected rows inside a card are raised one small step
+-  // above it, towards the text colour, so they still show on the card.
+-  if (lighter_background_) {
+-    raised_ = foreground_ ? color_utils::AlphaBlend(*foreground_,
+-                                                    *lighter_background_,
+-                                                    0.06f)
+-                          : *lighter_background_;
+-  }
++  // Fields, chips and selected rows inside a card are raised above it in the
++  // lighter background.
++  raised_ = lighter_background_;
+ 
+   // The active tab takes the accent, with its title, close button and alert
+   // icons inverted to whichever of the frame colour and the text colour reads
+@@ -219,7 +215,7 @@
+     mixer[kColorSidePanelContentBackground] = {*page_};
+     // The "No access needed" box in the Extensions popup is a card inside a
+     // bubble, so it takes the card colour.
+-    const SkColor card = lighter_background_.value_or(*page_);
++    const SkColor card = card_.value_or(*page_);
+     mixer[kColorExtensionsMenuContainerBackground] = {card};
+     // Cards inside other popups: tab search results, the profile menu's
+     // identity block and the download bubble's info box.
+@@ -296,10 +292,8 @@
+     mixer[kColorStatusBubbleBackgroundFrameInactive] = {*surface_};
+     // Side panel cards and dialogs (Customize OmaBrowse, bookmarks, history,
+     // reading list) are cards on the panel's page colour.
+-    mixer[kColorSidePanelCardBackground] = {
+-        lighter_background_.value_or(*surface_)};
+-    mixer[kColorSidePanelDialogBackground] = {
+-        lighter_background_.value_or(*surface_)};
++    mixer[kColorSidePanelCardBackground] = {card_.value_or(*surface_)};
++    mixer[kColorSidePanelDialogBackground] = {card_.value_or(*surface_)};
+   }
+   if (foreground_) {
+     // Most icons derive from these, so the whole UI icon set follows the theme.
+@@ -319,13 +313,13 @@
+   // Internal pages (Settings, History, Downloads, Extensions, Bookmarks, the
+   // password manager) take their colours from the Material "sys" tokens
+   // through chrome://theme/colors.css, so the palette is mapped onto those
+-  // tokens with the same roles as the native UI: the page is the background,
+-  // cards and dialogs are the lighter background, fields and selected rows
+-  // are raised a step above the cards, and dividers are the dark foreground.
++  // tokens with the same roles as the native UI: the page is the darker
++  // background, cards and dialogs are the background, fields and selected
++  // rows are the lighter background, and dividers are the dark foreground.
+   if (page_) {
+     mixer[ui::kColorSysSurface] = {*page_};
+   }
+-  if (lighter_background_) {
++  if (card_) {
+     for (const ui::ColorId id : std::initializer_list<ui::ColorId>{
+              ui::kColorSysSurface1, ui::kColorSysSurface2,
+              ui::kColorSysSurface3, ui::kColorSysSurface4,
+@@ -333,7 +327,7 @@
+              ui::kColorSysBase, ui::kColorSysInverseOnSurface,
+              kColorWebuiCardBackground, kColorWebuiDialogBackground,
+              kColorSettingsSectionBackground}) {
+-      mixer[id] = {*lighter_background_};
++      mixer[id] = {*card_};
+     }
+   }
+   if (raised_) {
+@@ -352,7 +346,7 @@
+   if (foreground_) {
+     const SkColor secondary = SecondaryForegroundFor(
+         *foreground_, dark_foreground_,
+-        lighter_background_.value_or(page_.value_or(SK_ColorBLACK)));
++        card_.value_or(page_.value_or(SK_ColorBLACK)));
+     mixer[ui::kColorSysOnSurfaceSubtle] = {secondary};
+     mixer[ui::kColorSysOnSurfaceSecondary] = {secondary};
+     mixer[ui::kColorSysOnSurfaceVariant] = {secondary};
+--- a/chrome/browser/omarchy/omarchy_theme_supplier_unittest.cc
++++ b/chrome/browser/omarchy/omarchy_theme_supplier_unittest.cc
+@@ -25,18 +25,18 @@
+       base::MakeRefCounted<OmarchyThemeSupplier>(theme);
+ 
+   SkColor color = 0;
+-  // Pages are the background; the frame and the toolbar are the darker
++  // Pages are the darker background; the frame and the toolbar are the
+   // background, focused or not.
+   ASSERT_TRUE(
+       supplier->GetColor(ThemeProperties::COLOR_NTP_BACKGROUND, &color));
+-  EXPECT_EQ(color, SkColorSetRGB(0x1e, 0x1e, 0x2e));
+-  ASSERT_TRUE(supplier->GetColor(ThemeProperties::COLOR_FRAME_ACTIVE, &color));
+   EXPECT_EQ(color, SkColorSetRGB(0x16, 0x16, 0x22));
++  ASSERT_TRUE(supplier->GetColor(ThemeProperties::COLOR_FRAME_ACTIVE, &color));
++  EXPECT_EQ(color, SkColorSetRGB(0x1e, 0x1e, 0x2e));
+   ASSERT_TRUE(
+       supplier->GetColor(ThemeProperties::COLOR_FRAME_INACTIVE, &color));
+-  EXPECT_EQ(color, SkColorSetRGB(0x16, 0x16, 0x22));
++  EXPECT_EQ(color, SkColorSetRGB(0x1e, 0x1e, 0x2e));
+   ASSERT_TRUE(supplier->GetColor(ThemeProperties::COLOR_TOOLBAR, &color));
+-  EXPECT_EQ(color, SkColorSetRGB(0x16, 0x16, 0x22));
++  EXPECT_EQ(color, SkColorSetRGB(0x1e, 0x1e, 0x2e));
+ }
+ 
+ TEST(OmarchyThemeSupplierTest, ActiveTabTakesAccentWithInvertedText) {
+--- a/chrome/browser/ui/webui/theme_source.cc
++++ b/chrome/browser/ui/webui/theme_source.cc
+@@ -536,10 +536,12 @@
+   if (omarchy::OmarchyTheme::GetInstance()->has_theme()) {
+     const auto& colors = omarchy::OmarchyTheme::GetInstance()->colors().colors;
+     static constexpr std::pair<const char*, const char*> kVars[] = {
+-        // Pages are the background and cards on them the lighter
+-        // background, as in the native UI (OmarchyThemeSupplier).
+-        {"background", "--omarchy-surface-page"},
+-        {"lighter_background", "--omarchy-surface-card"},
++        // Pages are the darker background, cards on them the background and
++        // fields in the cards the lighter background, as in the native UI
++        // (OmarchyThemeSupplier).
++        {"dark_background", "--omarchy-surface-page"},
++        {"background", "--omarchy-surface-card"},
++        {"lighter_background", "--omarchy-surface-raised"},
+         {"dark_foreground", "--omarchy-outline"},
+         {"foreground", "--omarchy-foreground"},
+         {"accent", "--omarchy-accent"},
+@@ -552,23 +554,6 @@
+                          ";"});
+       }
+     }
+-    // Fields and controls inside a card are raised a small step above it,
+-    // towards the text colour, matching OmarchyThemeSupplier.
+-    if (auto card = colors.find("lighter_background"); card != colors.end()) {
+-      const auto to_sk = [](uint32_t rgb) {
+-        return SkColorSetRGB((rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff);
+-      };
+-      SkColor raised = to_sk(card->second);
+-      if (auto fg = colors.find("foreground"); fg != colors.end()) {
+-        raised = color_utils::AlphaBlend(to_sk(fg->second), raised, 0.06f);
+-      }
+-      base::StrAppend(&css_string,
+-                      {"--omarchy-surface-raised:",
+-                       base::StringPrintf("#%02x%02x%02x", SkColorGetR(raised),
+-                                          SkColorGetG(raised),
+-                                          SkColorGetB(raised)),
+-                       ";"});
+-    }
+     // Settings pads the end of its scrolling content with this, so the last
+     // card stops short of the window edge instead of sitting flush on it.
+     base::StrAppend(&css_string, {"--omarchy-page-end-padding:56px;"
