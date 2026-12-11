@@ -9,21 +9,33 @@
 -    {"dark_background", ThemeProperties::COLOR_NTP_HEADER},
 -    {"darker_background", ThemeProperties::COLOR_FRAME_INACTIVE},
 -    {"darker_background", ThemeProperties::COLOR_FRAME_INACTIVE_INCOGNITO},
-+    // The frame (the tab sidebar) and the toolbar take the lighter
-+    // background, and the omnibox field sits in them in the dark background.
-+    // An unfocused window steps down to the dark background.
-+    {"lighter_background", ThemeProperties::COLOR_FRAME_ACTIVE},
-+    {"lighter_background", ThemeProperties::COLOR_FRAME_ACTIVE_INCOGNITO},
-+    {"lighter_background", ThemeProperties::COLOR_NTP_HEADER},
-+    {"dark_background", ThemeProperties::COLOR_FRAME_INACTIVE},
-+    {"dark_background", ThemeProperties::COLOR_FRAME_INACTIVE_INCOGNITO},
-     // Header matches the sidebar (frame) instead of the page background.
+-    // Header matches the sidebar (frame) instead of the page background.
 -    {"dark_background", ThemeProperties::COLOR_TOOLBAR},
-+    {"lighter_background", ThemeProperties::COLOR_TOOLBAR},
++    // The frame (the tab sidebar) and the toolbar take the page background,
++    // so the whole window reads as one surface, focused or not (Hyprland's
++    // border shows focus). The omnibox field sits in them in the dark
++    // background.
++    {"background", ThemeProperties::COLOR_FRAME_ACTIVE},
++    {"background", ThemeProperties::COLOR_FRAME_ACTIVE_INCOGNITO},
++    {"background", ThemeProperties::COLOR_NTP_HEADER},
++    {"background", ThemeProperties::COLOR_FRAME_INACTIVE},
++    {"background", ThemeProperties::COLOR_FRAME_INACTIVE_INCOGNITO},
++    {"background", ThemeProperties::COLOR_TOOLBAR},
      {"background", ThemeProperties::COLOR_NTP_BACKGROUND},
      {"foreground", ThemeProperties::COLOR_TOOLBAR_TEXT},
      {"foreground", ThemeProperties::COLOR_TOOLBAR_BUTTON_ICON},
-@@ -239,18 +242,18 @@
+@@ -234,23 +237,27 @@
+     // The download bubble's rows paint their hover ink drop at full opacity
+     // over the file name and status, so it must be the translucent overlay.
+     mixer[kColorDownloadBubbleRowHover] = {hover_overlay};
+-    mixer[kColorTabBackgroundInactiveHoverFrameActive] = {*background_};
+-    mixer[kColorTabBackgroundInactiveHoverFrameInactive] = {*background_};
++    // The frame is the page background, so a hovered tab lifts to the
++    // lighter background to show against it.
++    mixer[kColorTabBackgroundInactiveHoverFrameActive] = {
++        lighter_background_.value_or(*background_)};
++    mixer[kColorTabBackgroundInactiveHoverFrameInactive] = {
++        lighter_background_.value_or(*background_)};
      mixer[kColorOmniboxResultsBackgroundHovered] = {*background_};
      mixer[kColorOmniboxResultsBackgroundSelected] = {*background_};
    }
@@ -49,7 +61,7 @@
      // Menus take the frame and toolbar colour they drop out of. The hovered
 --- a/chrome/browser/omarchy/omarchy_theme_supplier_unittest.cc
 +++ b/chrome/browser/omarchy/omarchy_theme_supplier_unittest.cc
-@@ -17,16 +17,22 @@
+@@ -17,17 +17,22 @@
  
  TEST(OmarchyThemeSupplierTest, MapsPaletteToThemeProperties) {
    ThemeColors theme;
@@ -62,15 +74,17 @@
        base::MakeRefCounted<OmarchyThemeSupplier>(theme);
  
    SkColor color = 0;
++  // The frame and the toolbar take the page background, focused or not.
    ASSERT_TRUE(supplier->GetColor(ThemeProperties::COLOR_FRAME_ACTIVE, &color));
 -  EXPECT_EQ(color, SkColorSetRGB(0x16, 0x16, 0x22));
-+  EXPECT_EQ(color, SkColorSetRGB(0x2a, 0x2a, 0x3a));
-   // The toolbar matches the frame rather than the page background.
-   ASSERT_TRUE(supplier->GetColor(ThemeProperties::COLOR_TOOLBAR, &color));
-+  EXPECT_EQ(color, SkColorSetRGB(0x2a, 0x2a, 0x3a));
-+  // An unfocused window steps down to the dark background.
+-  // The toolbar matches the frame rather than the page background.
++  EXPECT_EQ(color, SkColorSetRGB(0x1e, 0x1e, 0x2e));
 +  ASSERT_TRUE(
 +      supplier->GetColor(ThemeProperties::COLOR_FRAME_INACTIVE, &color));
-   EXPECT_EQ(color, SkColorSetRGB(0x16, 0x16, 0x22));
++  EXPECT_EQ(color, SkColorSetRGB(0x1e, 0x1e, 0x2e));
+   ASSERT_TRUE(supplier->GetColor(ThemeProperties::COLOR_TOOLBAR, &color));
+-  EXPECT_EQ(color, SkColorSetRGB(0x16, 0x16, 0x22));
++  EXPECT_EQ(color, SkColorSetRGB(0x1e, 0x1e, 0x2e));
    ASSERT_TRUE(
        supplier->GetColor(ThemeProperties::COLOR_NTP_BACKGROUND, &color));
+   EXPECT_EQ(color, SkColorSetRGB(0x1e, 0x1e, 0x2e));
