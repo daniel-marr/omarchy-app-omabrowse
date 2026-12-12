@@ -1,0 +1,946 @@
+--- a/chrome/browser/omarchy/omarchy_theme_bridge.cc
++++ b/chrome/browser/omarchy/omarchy_theme_bridge.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/omarchy/omarchy_theme_bridge.h"
+ 
++#include <optional>
+ #include <utility>
+ 
+ #include "base/logging.h"
+@@ -21,12 +22,47 @@
+ #include "chrome/common/pref_names.h"
+ #include "components/prefs/pref_change_registrar.h"
+ #include "components/prefs/pref_service.h"
++#include "third_party/skia/include/core/SkColor.h"
++#include "ui/color/color_id.h"
++#include "ui/color/color_mixer.h"
++#include "ui/color/color_recipe.h"
++#include "ui/color/color_provider.h"
++#include "ui/color/color_provider_key.h"
++#include "ui/color/color_provider_manager.h"
+ 
+ namespace omarchy {
+ namespace {
+ 
+ using ThemeType = ui::ColorProviderKey::ThemeInitializerSupplier::ThemeType;
+ 
++// Tooltips are windows of their own with no parent, so they never see the
++// profile's theme supplier. This runs for every colour provider instead: the
++// tooltip is a popup in the page colour, with body text and a muted border.
++void AddTooltipColorMixer(ui::ColorProvider* provider,
++                          const ui::ColorProviderKey& key) {
++  OmarchyTheme* theme = OmarchyTheme::GetInstance();
++  if (!theme->has_theme()) {
++    return;
++  }
++  const auto& colors = theme->colors().colors;
++  const auto get = [&colors](const char* name) -> std::optional<SkColor> {
++    auto it = colors.find(name);
++    if (it == colors.end()) {
++      return std::nullopt;
++    }
++    return SkColorSetA(it->second, 0xff);
++  };
++  const std::optional<SkColor> background = get("dark_background");
++  const std::optional<SkColor> foreground = get("foreground");
++  if (!background || !foreground) {
++    return;
++  }
++  ui::ColorMixer& mixer = provider->AddMixer();
++  mixer[ui::kColorTooltipBackground] = {*background};
++  mixer[ui::kColorTooltipForeground] = {*foreground};
++  mixer[ui::kColorTooltipBorder] = {get("muted").value_or(*foreground)};
++}
++
+ }  // namespace
+ 
+ // Keeps one profile's theme service on the Omarchy palette. Lives as long as
+@@ -112,6 +148,8 @@
+ };
+ 
+ OmarchyThemeBridge::OmarchyThemeBridge(ProfileManager* profile_manager) {
++  ui::ColorProviderManager::Get().AppendColorProviderInitializer(
++      base::BindRepeating(&AddTooltipColorMixer));
+   profile_manager_observation_.Observe(profile_manager);
+   OmarchyTheme::GetInstance()->AddObserver(this);
+   for (Profile* profile : profile_manager->GetLoadedProfiles()) {
+--- a/chrome/browser/omarchy/omarchy_theme_supplier.cc
++++ b/chrome/browser/omarchy/omarchy_theme_supplier.cc
+@@ -98,19 +98,109 @@
+ }
+ 
+ SkColor SecondaryForegroundFor(SkColor foreground,
+-                               std::optional<SkColor> dark_foreground,
++                               std::optional<SkColor> light_foreground,
+                                SkColor surface) {
+-  if (!dark_foreground) {
+-    return foreground;
++  // Secondary text is a palette colour, never a mix: the light foreground
++  // where it reads on the card, else the body text colour.
++  if (light_foreground &&
++      color_utils::GetContrastRatio(*light_foreground, surface) >= 4.5f) {
++    return *light_foreground;
+   }
+-  const SkColor midway = color_utils::AlphaBlend(*dark_foreground, foreground,
+-                                                 /*alpha=*/0.5f);
+-  // Palettes keep dark_foreground for de-emphasised text such as comments,
+-  // which can fall short of body text contrast, so the result is lifted until
+-  // it reads on the card it sits on.
+-  return color_utils::BlendForMinContrast(midway, surface, foreground,
+-                                          /*contrast_ratio=*/4.5f)
+-      .color;
++  return foreground;
++}
++
++namespace {
++
++// Lightness and saturation as Python's colorsys (and Omarchy's icon palette
++// script) compute them.
++struct Hls {
++  double l;
++  double s;
++};
++
++Hls HlsOf(SkColor c) {
++  const double r = SkColorGetR(c) / 255.0;
++  const double g = SkColorGetG(c) / 255.0;
++  const double b = SkColorGetB(c) / 255.0;
++  const double max = std::max({r, g, b});
++  const double min = std::min({r, g, b});
++  const double l = (max + min) / 2;
++  if (max == min) {
++    return {l, 0};
++  }
++  const double d = max - min;
++  return {l, l <= 0.5 ? d / (max + min) : d / (2 - max - min)};
++}
++
++double Distance(SkColor a, SkColor b) {
++  const double dr = (SkColorGetR(a) - static_cast<double>(SkColorGetR(b))) / 255;
++  const double dg = (SkColorGetG(a) - static_cast<double>(SkColorGetG(b))) / 255;
++  const double db = (SkColorGetB(a) - static_cast<double>(SkColorGetB(b))) / 255;
++  return std::sqrt(dr * dr + dg * dg + db * db);
++}
++
++// |p| of the way from |a| to |b|, rounded as the script rounds.
++SkColor Mix(SkColor a, SkColor b, double p) {
++  const auto channel = [p](U8CPU x, U8CPU y) {
++    return static_cast<U8CPU>(
++        static_cast<int>((x / 255.0 * (1 - p) + y / 255.0 * p) * 255 + 0.5));
++  };
++  return SkColorSetRGB(channel(SkColorGetR(a), SkColorGetR(b)),
++                       channel(SkColorGetG(a), SkColorGetG(b)),
++                       channel(SkColorGetB(a), SkColorGetB(b)));
++}
++
++}  // namespace
++
++std::optional<IconPalette> IconPaletteFor(const ThemeColors& theme) {
++  const auto get = [&theme](const char* key) -> std::optional<SkColor> {
++    auto it = theme.colors.find(key);
++    if (it == theme.colors.end()) {
++      return std::nullopt;
++    }
++    const uint32_t rgb = it->second;
++    return SkColorSetRGB((rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff);
++  };
++  const std::optional<SkColor> bg = get("background");
++  const std::optional<SkColor> fg = get("foreground");
++  const std::optional<SkColor> accent = get("accent");
++  if (!bg || !fg || !accent) {
++    return std::nullopt;
++  }
++  // A theme colour that stands apart from what it sits on, else |fallback|.
++  const auto distinct = [](std::optional<SkColor> c, SkColor from,
++                           double apart, SkColor fallback) {
++    return c && Distance(*c, from) > apart ? *c : fallback;
++  };
++
++  IconPalette palette;
++  if (!theme.dark) {
++    palette.paper = *bg;
++    palette.shadow = Mix(distinct(get("dark_background"), *bg, 0.02,
++                                  Mix(*bg, *fg, 0.1)),
++                         *fg, 0.35);
++  } else {
++    palette.paper = distinct(get("bright_foreground"), *bg, 0.3, *fg);
++    const std::optional<SkColor> darker = get("darker_background");
++    palette.shadow = darker && HlsOf(*darker).l <= HlsOf(*bg).l + 0.05
++                         ? *darker
++                         : Mix(*bg, SK_ColorBLACK, 0.5);
++  }
++  // Colours the theme sets for its icons win.
++  palette.paper = get("icon_paper").value_or(palette.paper);
++  palette.shadow = get("icon_shadow").value_or(palette.shadow);
++
++  palette.main = *accent;
++  const std::optional<SkColor> blue = get("blue");
++  if ((HlsOf(palette.main).s < 0.2 ||
++       Distance(palette.main, palette.paper) <= 0.25) &&
++      blue) {
++    palette.main = *blue;
++  }
++  palette.main = get("icon_main").value_or(palette.main);
++  palette.main_end = get("icon_main_end")
++                         .value_or(Mix(palette.main, palette.paper, 0.3));
++  return palette;
+ }
+ 
+ OmarchyThemeSupplier::OmarchyThemeSupplier(const ThemeColors& theme)
+@@ -159,6 +249,16 @@
+       it != theme.colors.end()) {
+     dark_foreground_ = to_sk(it->second);
+   }
++  if (auto it = theme.colors.find("light_foreground");
++      it != theme.colors.end()) {
++    light_foreground_ = to_sk(it->second);
++  }
++  if (auto it = theme.colors.find("selection"); it != theme.colors.end()) {
++    selection_ = to_sk(it->second);
++  }
++  if (auto it = theme.colors.find("muted"); it != theme.colors.end()) {
++    muted_ = to_sk(it->second);
++  }
+   // Fields, chips and selected rows inside a card are raised above it in the
+   // lighter background.
+   raised_ = lighter_background_;
+@@ -243,7 +343,34 @@
+     mixer[ui::kColorSysStateHover] = {hover_overlay};
+     mixer[ui::kColorSysStateHoverOnSubtle] = {hover_overlay};
+     mixer[kColorHoverButtonBackgroundHovered] = {hover_overlay};
+-    mixer[kColorToolbarInkDropHover] = {hover_overlay};
++    // Toolbar and sidebar buttons sit on the frame, not on a popup, so their
++    // overlay is solved over the frame to land on the same lighter
++    // background.
++    const SkColor frame_hover_overlay =
++        HoverOverlayFor(frame_.value_or(*page_), highlight);
++    mixer[kColorToolbarInkDropHover] = {frame_hover_overlay};
++    mixer[kColorTabStripControlButtonInkDrop] = {frame_hover_overlay};
++    mixer[kColorTabStripControlButtonInkDropFrameInactive] = {
++        frame_hover_overlay};
++    mixer[kColorNewTabButtonInkDropFrameActive] = {frame_hover_overlay};
++    mixer[kColorNewTabButtonInkDropFrameInactive] = {frame_hover_overlay};
++    // A click, and a button whose menu is open, show the selection colour.
++    // Ink drops paint the ripple over the hover highlight, so the ripple is
++    // the overlay that takes the lighter background on to the selection.
++    if (selection_) {
++      const SkColor pressed_overlay = HoverOverlayFor(highlight, *selection_);
++      for (const ui::ColorId id : std::initializer_list<ui::ColorId>{
++               ui::kColorSysStatePressed, ui::kColorSysStateRipplePrimary,
++               ui::kColorSysStateRippleNeutralOnSubtle,
++               ui::kColorSysStateRippleNeutralOnProminent,
++               kColorToolbarInkDropRipple,
++               kColorTabStripControlButtonInkDropRipple,
++               kColorTabStripControlButtonInkDropRippleFrameInactive}) {
++        mixer[id] = {pressed_overlay};
++      }
++    }
++    // The omnibox field lifts to the lighter background under the pointer.
++    mixer[kColorLocationBarBackgroundHovered] = {highlight};
+     // The download bubble's rows paint their hover ink drop at full opacity
+     // over the file name and status, so it must be the translucent overlay.
+     mixer[kColorDownloadBubbleRowHover] = {hover_overlay};
+@@ -280,7 +407,7 @@
+     mixer[ui::kColorDialogBackground] = {*surface_};
+     // Popups with their own background ID rather than the bubble one: the
+     // tab search bubble, the profile menu, the omnibox results dropdown, the
+-    // find bar, tab hover cards, tooltips and the status bubble.
++    // find bar, tab hover cards and tooltips.
+     mixer[kColorTabSearchBackground] = {*surface_};
+     mixer[kColorTabSearchFooterBackground] = {*surface_};
+     mixer[kColorProfileMenuBackground] = {*surface_};
+@@ -288,8 +415,6 @@
+     mixer[kColorFindBarBackground] = {*surface_};
+     mixer[kColorTabHoverCardBackground] = {*surface_};
+     mixer[ui::kColorTooltipBackground] = {*surface_};
+-    mixer[kColorStatusBubbleBackgroundFrameActive] = {*surface_};
+-    mixer[kColorStatusBubbleBackgroundFrameInactive] = {*surface_};
+     // Side panel cards and dialogs (Customize OmaBrowse, bookmarks, history,
+     // reading list) are cards on the panel's page colour.
+     mixer[kColorSidePanelCardBackground] = {card_.value_or(*surface_)};
+@@ -345,19 +470,36 @@
+   }
+   if (foreground_) {
+     const SkColor secondary = SecondaryForegroundFor(
+-        *foreground_, dark_foreground_,
++        *foreground_, light_foreground_,
+         card_.value_or(page_.value_or(SK_ColorBLACK)));
+     mixer[ui::kColorSysOnSurfaceSubtle] = {secondary};
+     mixer[ui::kColorSysOnSurfaceSecondary] = {secondary};
+     mixer[ui::kColorSysOnSurfaceVariant] = {secondary};
++    // The sidebar's "New Tab" label is secondary text too.
++    for (const ui::ColorId id : std::initializer_list<ui::ColorId>{
++             kColorNewTabButtonCRForegroundFrameActive,
++             kColorNewTabButtonCRForegroundFrameInactive}) {
++      mixer[id] = {secondary};
++    }
+     mixer[ui::kColorSysOnSecondaryContainer] = {*foreground_};
+     mixer[ui::kColorSysInverseSurface] = {*foreground_};
+   }
+   if (dark_foreground_) {
++    // Outlines (a switch that is off, a radio ring) and menu separators are
++    // the dark foreground, and so are disabled toolbar buttons, such as back
++    // and forward with no history.
+     mixer[ui::kColorSysOutline] = {*dark_foreground_};
+-    mixer[ui::kColorSysNeutralOutline] = {*dark_foreground_};
+-    mixer[ui::kColorSysDivider] = {*dark_foreground_};
++    mixer[ui::kColorMenuSeparator] = {*dark_foreground_};
++    mixer[kColorToolbarButtonIconDisabled] = {*dark_foreground_};
+   }
++  if (muted_) {
++    // Dividers between rows and around panels, and outlined button borders,
++    // are the muted colour.
++    mixer[ui::kColorSysNeutralOutline] = {*muted_};
++    mixer[ui::kColorSysDivider] = {*muted_};
++  }
++  // Errors are the same soft red in every theme (see kErrorColor).
++  mixer[ui::kColorSysError] = {kErrorColor};
+   if (accent_) {
+     for (const ui::ColorId id : std::initializer_list<ui::ColorId>{
+              ui::kColorSysOnTonalContainer, ui::kColorSysOnPrimaryContainer,
+@@ -370,6 +512,71 @@
+     mixer[ui::kColorSysOnPrimary] = {color_utils::PickContrastingColor(
+         frame_.value_or(page_.value_or(SK_ColorBLACK)),
+         foreground_.value_or(SK_ColorWHITE), *accent_)};
++    // A pinned extension's pin.
++    mixer[kColorExtensionMenuPinButtonIcon] = {*accent_};
++  }
++
++  // Popups are outlined in the lighter background.
++  if (lighter_background_) {
++    mixer[ui::kColorBubbleBorder] = {*lighter_background_};
++    mixer[ui::kColorMenuBorder] = {*lighter_background_};
++  }
++  if (muted_) {
++    // The line between the sidebar and the page, and toolbar separators.
++    mixer[kColorToolbarContentAreaSeparator] = {*muted_};
++    mixer[kColorToolbarSeparator] = {*muted_};
++  }
++
++  if (foreground_ && lighter_background_) {
++    const SkColor secondary = SecondaryForegroundFor(
++        *foreground_, light_foreground_,
++        card_.value_or(page_.value_or(SK_ColorBLACK)));
++    // The omnibox dropdown's grey text and result icons, and the find bar's
++    // match count, are secondary text.
++    for (const ui::ColorId id : std::initializer_list<ui::ColorId>{
++             kColorOmniboxResultsIcon, kColorOmniboxResultsIconSelected,
++             kColorOmniboxResultsIconHovered, kColorOmniboxResultsTextDimmed,
++             kColorOmniboxResultsTextDimmedSelected, kColorOmniboxTextDimmed,
++             kColorOmniboxResultsButtonIcon,
++             kColorOmniboxResultsButtonIconSelected, kColorFindBarMatchCount}) {
++      mixer[id] = {secondary};
++    }
++    // The status bubble (a link's address, bottom left) is a raised box
++    // with secondary text (status_bubble_views.cc reads these with a theme).
++    mixer[kColorStatusBubbleBackgroundFrameActive] = {*lighter_background_};
++    mixer[kColorStatusBubbleBackgroundFrameInactive] = {*lighter_background_};
++    mixer[kColorStatusBubbleForegroundFrameActive] = {secondary};
++    mixer[kColorStatusBubbleForegroundFrameInactive] = {secondary};
++    // The Incognito label beside the profile button.
++    mixer[kColorAvatarButtonHighlightIncognito] = {*lighter_background_};
++    mixer[kColorAvatarButtonHighlightIncognitoForeground] = {*foreground_};
++
++    // The new tab page. Shortcuts are cards in the background colour (the
++    // card itself is drawn by most_visited.css) with their icon in a raised
++    // circle; a hovered shortcut lifts to the lighter background. The
++    // customise (pencil) button is raised, with an accent icon.
++    mixer[kColorNewTabPageMostVisitedTileBackground] = {*lighter_background_};
++    mixer[kColorNewTabPageAddShortcutBackground] = {*lighter_background_};
++    mixer[kColorNewTabPageAddShortcutBackgroundHovered] = {
++        *lighter_background_};
++    mixer[kColorNewTabPageAddShortcutForeground] = {*foreground_};
++    mixer[kColorNewTabPageMostVisitedForeground] = {*foreground_};
++    mixer[kColorNewTabPageButtonBackground] = {*lighter_background_};
++    mixer[kColorNewTabPageButtonForeground] = {accent_.value_or(*foreground_)};
++    // cr-button paints its hover as a layer over the icon, so this is the
++    // overlay that takes the raised button on to the selection colour.
++    mixer[kColorNewTabPageButtonBackgroundHovered] = {HoverOverlayFor(
++        *lighter_background_, selection_.value_or(*lighter_background_))};
++
++    // Built-in pages: menu rows on a page lift to the lighter background,
++    // the selected one too; a selected bookmark is the selection colour; a
++    // deleted download stays a plain card.
++    mixer[kColorNavMenuItemBackgroundHover] = {*lighter_background_};
++    mixer[kColorNavMenuItemBackgroundSelected] = {*lighter_background_};
++    mixer[kColorBookmarkManagerItemBackgroundSelected] = {
++        selection_.value_or(*lighter_background_)};
++    mixer[kColorDownloadManagerItemBackgroundInactive] = {
++        card_.value_or(*lighter_background_)};
+   }
+ }
+ 
+--- a/chrome/browser/omarchy/omarchy_theme_supplier.h
++++ b/chrome/browser/omarchy/omarchy_theme_supplier.h
+@@ -10,6 +10,7 @@
+ 
+ #include "chrome/browser/omarchy/omarchy_theme_parse.h"
+ #include "chrome/browser/themes/custom_theme_supplier.h"
++#include "third_party/skia/include/core/SkColor.h"
+ 
+ namespace omarchy {
+ 
+@@ -29,14 +30,30 @@
+ // an opaque colour there would cover the control's text and icon.
+ SkColor HoverOverlayFor(SkColor base, SkColor target);
+ 
+-// The colour for secondary text such as descriptions under a setting: midway
+-// between |foreground| and |dark_foreground|, pushed towards |foreground| as
+-// far as needed to read on |surface|. Without a dark foreground it is
+-// |foreground| itself.
++// The colour for secondary text and icons, such as descriptions under a
++// setting, menu shortcuts and the omnibox dropdown's grey text: the palette's
++// light foreground when it reads on |surface| (4.5:1), else |foreground|.
++// Without a light foreground it is |foreground| itself.
+ SkColor SecondaryForegroundFor(SkColor foreground,
+-                               std::optional<SkColor> dark_foreground,
++                               std::optional<SkColor> light_foreground,
+                                SkColor surface);
+ 
++// Errors (an invalid field, a failed download, the flags warning) are a soft
++// red in every theme, since some palettes' red is not red.
++inline constexpr SkColor kErrorColor = SkColorSetRGB(0xf2, 0x8b, 0x82);
++
++// The launcher icon's colours for a theme, as omarchy-theme-icon-palette
++// derives them, so the profile picker draws the same mark as the launcher.
++struct IconPalette {
++  SkColor main;      // The frame, at the bottom of its gradient.
++  SkColor main_end;  // The frame, at the top of its gradient.
++  SkColor paper;     // The block inside the frame.
++  SkColor shadow;    // The hard shadow under both.
++};
++
++// Returns nullopt when the theme lacks a background, foreground or accent.
++std::optional<IconPalette> IconPaletteFor(const ThemeColors& theme);
++
+ // Supplies Omarchy's palette to a profile's ThemeService in memory. Nothing is
+ // written to the profile's preferences, so no theme is left bound after the
+ // browser is removed.
+@@ -72,6 +89,10 @@
+   std::optional<SkColor> foreground_;
+   std::optional<SkColor> bright_foreground_;
+   std::optional<SkColor> dark_foreground_;
++  std::optional<SkColor> light_foreground_;
++  // Pressed controls and buttons with their menu open; dividers.
++  std::optional<SkColor> selection_;
++  std::optional<SkColor> muted_;
+ };
+ 
+ }  // namespace omarchy
+--- a/chrome/browser/omarchy/omarchy_theme_supplier_unittest.cc
++++ b/chrome/browser/omarchy/omarchy_theme_supplier_unittest.cc
+@@ -139,14 +139,22 @@
+             HoverOverlayFor(SkColorSetRGB(1, 2, 3), SkColorSetRGB(1, 2, 3)));
+ }
+ 
+-TEST(OmarchyThemeSupplierTest, SecondaryForegroundReadsOnTheCard) {
+-  const SkColor foreground = SkColorSetRGB(0xa9, 0xb1, 0xd6);
+-  const SkColor dark_foreground = SkColorSetRGB(0x56, 0x5f, 0x89);
+-  const SkColor card = SkColorSetRGB(0x13, 0x14, 0x1c);
+-  const SkColor secondary =
+-      SecondaryForegroundFor(foreground, dark_foreground, card);
+-  EXPECT_NE(secondary, foreground);
+-  EXPECT_GE(color_utils::GetContrastRatio(secondary, card), 4.5f);
++TEST(OmarchyThemeSupplierTest, SecondaryForegroundIsTheLightForeground) {
++  const SkColor foreground = SkColorSetRGB(0xdd, 0xf7, 0xff);
++  const SkColor light_foreground = SkColorSetRGB(0xb5, 0xc5, 0xdb);
++  const SkColor card = SkColorSetRGB(0x0b, 0x0c, 0x16);
++  EXPECT_EQ(light_foreground,
++            SecondaryForegroundFor(foreground, light_foreground, card));
++}
++
++TEST(OmarchyThemeSupplierTest, SecondaryForegroundNeedsContrast) {
++  // A light foreground that does not read on the card gives way to the body
++  // text colour rather than a mix.
++  const SkColor foreground = SkColorSetRGB(0xff, 0xff, 0xff);
++  const SkColor light_foreground = SkColorSetRGB(0x30, 0x30, 0x30);
++  const SkColor card = SkColorSetRGB(0x10, 0x10, 0x10);
++  EXPECT_EQ(foreground,
++            SecondaryForegroundFor(foreground, light_foreground, card));
+ }
+ 
+ TEST(OmarchyThemeSupplierTest, SecondaryForegroundFallsBackToForeground) {
+@@ -155,6 +163,42 @@
+                                                SkColorSetRGB(0x13, 0x14, 0x1c)));
+ }
+ 
++// Expected values are what omarchy-theme-icon-palette prints for the themes.
++TEST(OmarchyThemeSupplierTest, IconPaletteMatchesTheLauncherDark) {
++  ThemeColors theme;
++  theme.dark = true;
++  theme.colors = {{"accent", 0x82fb9c},           {"background", 0x0b0c16},
++                  {"darker_background", 0x06060c}, {"foreground", 0xddf7ff},
++                  {"bright_foreground", 0xddf7ff}, {"blue", 0x829dd4}};
++  const std::optional<IconPalette> palette = IconPaletteFor(theme);
++  ASSERT_TRUE(palette);
++  EXPECT_EQ(SkColorSetRGB(0x82, 0xfb, 0x9c), palette->main);
++  EXPECT_EQ(SkColorSetRGB(0x9d, 0xfa, 0xba), palette->main_end);
++  EXPECT_EQ(SkColorSetRGB(0xdd, 0xf7, 0xff), palette->paper);
++  EXPECT_EQ(SkColorSetRGB(0x06, 0x06, 0x0c), palette->shadow);
++}
++
++TEST(OmarchyThemeSupplierTest, IconPaletteMatchesTheLauncherLight) {
++  ThemeColors theme;
++  theme.dark = false;
++  theme.colors = {{"accent", 0x1e66f5},
++                  {"background", 0xeff1f5},
++                  {"dark_background", 0xe3e4e8},
++                  {"foreground", 0x4c4f69}};
++  const std::optional<IconPalette> palette = IconPaletteFor(theme);
++  ASSERT_TRUE(palette);
++  EXPECT_EQ(SkColorSetRGB(0x1e, 0x66, 0xf5), palette->main);
++  EXPECT_EQ(SkColorSetRGB(0x5d, 0x90, 0xf5), palette->main_end);
++  EXPECT_EQ(SkColorSetRGB(0xef, 0xf1, 0xf5), palette->paper);
++  EXPECT_EQ(SkColorSetRGB(0xae, 0xb0, 0xbc), palette->shadow);
++}
++
++TEST(OmarchyThemeSupplierTest, IconPaletteNeedsTheBasics) {
++  ThemeColors theme;
++  theme.colors = {{"background", 0x000000}, {"foreground", 0xffffff}};
++  EXPECT_FALSE(IconPaletteFor(theme));
++}
++
+ TEST(OmarchyThemeSupplierTest, ReportsOwnThemeType) {
+   scoped_refptr<OmarchyThemeSupplier> supplier =
+       base::MakeRefCounted<OmarchyThemeSupplier>(ThemeColors{});
+--- a/chrome/browser/resources/components/components.css
++++ b/chrome/browser/resources/components/components.css
+@@ -233,9 +233,9 @@
+ }
+ 
+ button {
+-  background-color: var(--omarchy-surface-raised, buttonface);
+-  border-color: var(--omarchy-outline, buttonborder);
+-  color: var(--omarchy-foreground, buttontext);
++  background-color: var(--omarchy-surface-card, buttonface);
++  border-color: var(--omarchy-accent, buttonborder);
++  color: var(--omarchy-accent, buttontext);
+   font-size: 104%;
+ }
+ 
+--- a/chrome/browser/resources/downloads/manager.css
++++ b/chrome/browser/resources/downloads/manager.css
+@@ -83,10 +83,12 @@
+   }
+ }
+ 
++/* The picture is one colour, so it is drawn as a mask over that colour,
++ * which an Omarchy theme sets to its dark foreground. */
+ #no-downloads .illustration {
+-  background: url(images/no_downloads.svg) no-repeat
+-      center center;
+-  background-size: contain;
++  -webkit-mask: url(images/no_downloads.svg) no-repeat center center;
++  -webkit-mask-size: contain;
++  background-color: var(--omarchy-outline, #9aa0a6);
+   height: 144px;
+   margin-bottom: 32px;
+ }
+--- a/chrome/browser/resources/extensions/shared_vars.css
++++ b/chrome/browser/resources/extensions/shared_vars.css
+@@ -26,7 +26,7 @@
+ @media (prefers-color-scheme: dark) {
+   html {
+     --panel-icon-color: var(--google-grey-500);
+-    --error-color: var(--google-red-300);
+-    --warning-color: var(--google-yellow-300);
++    --error-color: var(--omarchy-error, var(--google-red-300));
++    --warning-color: var(--omarchy-error, var(--google-yellow-300));
+   }
+ }
+--- a/chrome/browser/resources/signin/profile_picker/profile_picker_main_view.css
++++ b/chrome/browser/resources/signin/profile_picker/profile_picker_main_view.css
+@@ -46,9 +46,33 @@
+ }
+ 
+ #pickerLogo {
++  display: var(--omarchy-stock-row, inline);
+   height: var(--picker-logo-height);
+ }
+ 
++#pickerLogoThemed {
++  display: var(--omarchy-theme-row, none);
++  height: var(--picker-logo-height);
++  margin: 0 auto;
++  width: var(--picker-logo-height);
++}
++
++#pickerLogoThemed .logo-main {
++  stop-color: var(--omarchy-logo-main);
++}
++
++#pickerLogoThemed .logo-main-end {
++  stop-color: var(--omarchy-logo-main-end);
++}
++
++#pickerLogoThemed .logo-paper {
++  fill: var(--omarchy-logo-paper);
++}
++
++#pickerLogoThemed .logo-shadow {
++  fill: var(--omarchy-logo-shadow);
++}
++
+ .title {
+   margin-bottom: 16px;
+ }
+@@ -179,7 +203,8 @@
+   }
+ 
+   cr-icon[icon='profiles:add-custom'] {
+-    --iron-icon-fill-color: var(--google-grey-500);
+-    --iron-icon-stroke-color: rgb(48, 48, 50);
++    --iron-icon-fill-color: var(--omarchy-surface-raised,
++        var(--google-grey-500));
++    --iron-icon-stroke-color: var(--omarchy-foreground, rgb(48, 48, 50));
+   }
+ }
+--- a/chrome/browser/resources/signin/profile_picker/profile_picker_main_view.html.ts
++++ b/chrome/browser/resources/signin/profile_picker/profile_picker_main_view.html.ts
+@@ -16,6 +16,22 @@
+   <div class="title-container">
+     <img id="pickerLogo"
+         src="picker_logo.svg" role="presentation">
++    <!-- With an Omarchy theme, the launcher's mark in the theme's icon
++         colours (omarchy-theme-icon-palette) takes the logo's place. -->
++    <svg id="pickerLogoThemed" viewBox="0 0 512 512" role="presentation">
++      <defs>
++        <linearGradient id="pickerLogoMain" x1="0" y1="0" x2="0" y2="1">
++          <stop class="logo-main-end"></stop>
++          <stop class="logo-main" offset="1"></stop>
++        </linearGradient>
++      </defs>
++      <path class="logo-shadow" transform="translate(0 10)"
++          d="M43 47h426v53.25h-426zM43 100.25h53.25v53.25h-53.25zM149.5 100.25h53.25v53.25h-53.25zM256 100.25h53.25v53.25h-53.25zM362.5 100.25h106.5v53.25h-106.5zM43 153.5h426v53.25h-426zM43 206.75h53.25v53.25h-53.25zM43 260h53.25v53.25h-53.25zM43 313.25h53.25v53.25h-53.25zM43 366.5h53.25v53.25h-53.25zM43 419.75h53.25v53.25h-53.25zM256 260h159.75v53.25h-159.75zM256 313.25h106.5v53.25h-106.5zM256 366.5h53.25v53.25h-53.25zM362.5 366.5h53.25v53.25h-53.25z"></path>
++      <path fill="url(#pickerLogoMain)"
++          d="M43 47h426v53.25h-426zM43 100.25h53.25v53.25h-53.25zM149.5 100.25h53.25v53.25h-53.25zM256 100.25h53.25v53.25h-53.25zM362.5 100.25h106.5v53.25h-106.5zM43 153.5h426v53.25h-426zM43 206.75h53.25v53.25h-53.25zM43 260h53.25v53.25h-53.25zM43 313.25h53.25v53.25h-53.25zM43 366.5h53.25v53.25h-53.25zM43 419.75h53.25v53.25h-53.25z"></path>
++      <path class="logo-paper"
++          d="M256 260h159.75v53.25h-159.75zM256 313.25h106.5v53.25h-106.5zM256 366.5h53.25v53.25h-53.25zM362.5 366.5h53.25v53.25h-53.25z"></path>
++    </svg>
+     <h1 class="title" .innerHTML="${this.getTitle_()}"></h1>
+     <div class="subtitle" .innerHTML="${this.getSubtitle_()}"></div>
+   </div>
+--- a/chrome/browser/ui/views/status_bubble_views.cc
++++ b/chrome/browser/ui/views/status_bubble_views.cc
+@@ -23,6 +23,7 @@
+ #include "base/timer/timer.h"
+ #include "build/build_config.h"
+ #include "cc/paint/paint_flags.h"
++#include "chrome/browser/omarchy/omarchy_theme.h"
+ #include "chrome/browser/ui/color/chrome_color_id.h"
+ #include "chrome/browser/ui/views/chrome_widget_sublevel.h"
+ #include "components/url_formatter/elide_url.h"
+@@ -466,6 +467,15 @@
+ void StatusView::SetTextLabelColors(views::Label* text) {
+   const bool active =
+       status_bubble_->base_view()->GetWidget()->ShouldPaintAsActive();
++  // With an Omarchy theme the active tab is the accent, so the bubble takes
++  // its own colours (the lighter background and secondary text) instead.
++  if (omarchy::OmarchyTheme::GetInstance()->has_theme()) {
++    text->SetBackgroundColor(active ? kColorStatusBubbleBackgroundFrameActive
++                                    : kColorStatusBubbleBackgroundFrameInactive);
++    text->SetEnabledColor(active ? kColorStatusBubbleForegroundFrameActive
++                                 : kColorStatusBubbleForegroundFrameInactive);
++    return;
++  }
+   text->SetBackgroundColor(ui::kColorSysOmniboxContainer);
+   // Text color is the focused tab text color, adjusted if required.
+   text->SetEnabledColor(active ? kColorTabForegroundActiveFrameActive
+@@ -487,7 +497,13 @@
+   cc::PaintFlags flags;
+   flags.setAntiAlias(true);
+   flags.setStyle(cc::PaintFlags::kFill_Style);
+-  flags.setColor(color_provider->GetColor(ui::kColorSysOmniboxContainer));
++  ui::ColorId fill_id = ui::kColorSysOmniboxContainer;
++  if (omarchy::OmarchyTheme::GetInstance()->has_theme()) {
++    fill_id = status_bubble_->base_view()->GetWidget()->ShouldPaintAsActive()
++                  ? kColorStatusBubbleBackgroundFrameActive
++                  : kColorStatusBubbleBackgroundFrameInactive;
++  }
++  flags.setColor(color_provider->GetColor(fill_id));
+ 
+   const auto shadow_color =
+       color_provider->GetColor(ui::kColorBubbleBorderShadowLarge);
+--- a/chrome/browser/ui/views/tabs/shared/tab_strip_flat_edge_button.cc
++++ b/chrome/browser/ui/views/tabs/shared/tab_strip_flat_edge_button.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/ui/views/tabs/shared/tab_strip_flat_edge_button.h"
+ 
++#include "chrome/browser/omarchy/omarchy_theme.h"
+ #include "chrome/browser/ui/actions/chrome_action_properties.h"
+ #include "chrome/browser/ui/color/chrome_color_id.h"
+ #include "chrome/browser/ui/layout_constants.h"
+@@ -222,9 +223,14 @@
+   if (should_show_label_) {
+     UpdateLabelColor();
+   }
++  // With an Omarchy theme the active tab is the accent, so a click ripple in
++  // the active tab colour would hide the label. The ripple is the pressed
++  // colour instead, and the label keeps its own colour over it.
+   ConfigureToolbarInkdropForRefresh2023(
+       this, kColorTabBackgroundInactiveHoverFrameActive,
+-      kColorTabBackgroundActiveFrameActive);
++      omarchy::OmarchyTheme::GetInstance()->has_theme()
++          ? kColorTabStripControlButtonInkDropRipple
++          : kColorTabBackgroundActiveFrameActive);
+ }
+ 
+ bool TabStripFlatEdgeButton::GetHitTestMask(SkPath* mask) const {
+--- a/chrome/browser/ui/views/tabs/vertical/vertical_new_tab_button.cc
++++ b/chrome/browser/ui/views/tabs/vertical/vertical_new_tab_button.cc
+@@ -4,6 +4,7 @@
+ 
+ #include "chrome/browser/ui/views/tabs/vertical/vertical_new_tab_button.h"
+ 
++#include "chrome/browser/omarchy/omarchy_theme.h"
+ #include "chrome/browser/ui/color/chrome_color_id.h"
+ #include "chrome/browser/ui/layout_constants.h"
+ #include "chrome/grit/generated_resources.h"
+@@ -16,6 +17,15 @@
+ constexpr int kBasePadding = 4;
+ constexpr int kBigPadding = kBasePadding * 2 - 1;
+ 
++// Stock draws the label in the disabled icon colour. With an Omarchy theme
++// that is the dark foreground, too dim for a label, so it takes the
++// secondary text colour (the new tab button's foreground) instead.
++ui::ColorId ForegroundColorId() {
++  return omarchy::OmarchyTheme::GetInstance()->has_theme()
++             ? kColorNewTabButtonCRForegroundFrameActive
++             : kColorToolbarButtonIconDisabled;
++}
++
+ }  // namespace
+ 
+ VerticalNewTabButton::VerticalNewTabButton(BrowserWindowInterface* browser)
+@@ -24,7 +34,7 @@
+           GetLayoutConstant(LayoutConstant::kVerticalTabStripNewTabButtonSize),
+           kIconSize) {
+   SetCornerRadius(GetLayoutConstant(LayoutConstant::kVerticalTabCornerRadius));
+-  SetForegroundColorId(kColorToolbarButtonIconDisabled);
++  SetForegroundColorId(ForegroundColorId());
+   SetHorizontalAlignment(gfx::HorizontalAlignment::ALIGN_LEFT);
+   // Align the icon with the tab favicons.
+   const int horizontal_padding =
+@@ -42,6 +52,7 @@
+ 
+ void VerticalNewTabButton::OnThemeChanged() {
+   shared::NewTabButton::OnThemeChanged();
++  SetForegroundColorId(ForegroundColorId());
+   // The radius is read once in the constructor. Re-read it so the hover
+   // highlight follows the Omarchy corners setting when it changes live.
+   SetCornerRadius(GetLayoutConstant(LayoutConstant::kVerticalTabCornerRadius));
+--- a/chrome/browser/ui/webui/theme_source.cc
++++ b/chrome/browser/ui/webui/theme_source.cc
+@@ -565,25 +565,25 @@
+         &css_string,
+         {"--omarchy-card-gap:24px;--omarchy-card-radius:",
+          omarchy::OmarchyTheme::GetInstance()->corners_squared() ? "0" : "8px",
+-         ";--omarchy-hover:var(--color-sys-state-hover);"});
++         ";"});
+     const auto hex = [](SkColor color) {
+       return base::StringPrintf("#%06x", color & 0xffffff);
+     };
+-    const auto dark_foreground = colors.find("dark_foreground");
+-    if (dark_foreground != colors.end()) {
+-      base::StrAppend(&css_string, {"--omarchy-divider:1px solid ",
+-                                    hex(dark_foreground->second), ";"});
++    if (const auto muted = colors.find("muted"); muted != colors.end()) {
++      base::StrAppend(&css_string,
++                      {"--omarchy-divider:1px solid ", hex(muted->second), ";"});
+     }
+     if (const auto foreground = colors.find("foreground");
+         foreground != colors.end()) {
+-      // The palette stores plain RGB; the blend needs opaque colours.
++      // The palette stores plain RGB; the contrast check needs opaque colours.
+       const auto opaque = [](uint32_t rgb) { return SkColorSetA(rgb, 0xff); };
+-      std::optional<SkColor> dark_fg;
+-      if (dark_foreground != colors.end()) {
+-        dark_fg = opaque(dark_foreground->second);
++      std::optional<SkColor> light_fg;
++      if (const auto it = colors.find("light_foreground"); it != colors.end()) {
++        light_fg = opaque(it->second);
+       }
++      // Secondary text sits on cards, which are the background.
+       SkColor surface = SK_ColorBLACK;
+-      for (const char* key : {"dark_background", "background"}) {
++      for (const char* key : {"background", "dark_background"}) {
+         if (auto it = colors.find(key); it != colors.end()) {
+           surface = opaque(it->second);
+           break;
+@@ -592,9 +592,79 @@
+       base::StrAppend(&css_string,
+                       {"--omarchy-secondary:",
+                        hex(omarchy::SecondaryForegroundFor(
+-                           opaque(foreground->second), dark_fg, surface)),
++                           opaque(foreground->second), light_fg, surface)),
+                        ";"});
+     }
++    // Shared WebUI colours, set to palette colours so built-in pages match
++    // the native UI. The selector outranks cr_shared_vars.css's, so these win.
++    const auto palette = [&colors](const char* key) -> std::optional<SkColor> {
++      auto it = colors.find(key);
++      if (it == colors.end()) {
++        return std::nullopt;
++      }
++      return SkColorSetA(it->second, 0xff);
++    };
++    const auto rgba = [](SkColor color) {
++      return base::StringPrintf("rgba(%d,%d,%d,%.3f)", SkColorGetR(color),
++                                SkColorGetG(color), SkColorGetB(color),
++                                SkColorGetA(color) / 255.0);
++    };
++    const std::optional<SkColor> card = palette("background");
++    const std::optional<SkColor> lighter = palette("lighter_background");
++    const std::optional<SkColor> selection = palette("selection");
++    if (lighter) {
++      // Rows in a card, and flags rows, lift to the lighter background. Rows
++      // paint this over themselves and buttons over their label, so it is the
++      // overlay that lands on the lighter background over a card.
++      base::StrAppend(&css_string, {"--omarchy-hover:", hex(*lighter), ";"});
++      if (card) {
++        base::StrAppend(
++            &css_string,
++            {"--cr-hover-background-color:",
++             rgba(omarchy::HoverOverlayFor(*card, *lighter)), ";"});
++      }
++      // Dialogs are the page colour, outlined in the lighter background.
++      base::StrAppend(&css_string, {"--omarchy-dialog-border:1px solid ",
++                                    hex(*lighter),
++                                    ";--omarchy-dialog-tint:none;"});
++      if (selection) {
++        // A click takes the hovered row on to the selection colour.
++        base::StrAppend(
++            &css_string,
++            {"--cr-active-background-color:",
++             rgba(omarchy::HoverOverlayFor(*lighter, *selection)), ";"});
++      }
++    }
++    if (const auto page = palette("dark_background")) {
++      base::StrAppend(&css_string,
++                      {"--cr-dialog-background-color:", hex(*page), ";"});
++    }
++    if (const auto darker = palette("darker_background")) {
++      base::StrAppend(&css_string,
++                      {"--omarchy-scrim:",
++                       rgba(SkColorSetA(*darker, 0x99)), ";"});
++    }
++    if (const auto muted = palette("muted")) {
++      // Dividers between rows and under page headers.
++      base::StrAppend(&css_string,
++                      {"--omarchy-muted:", hex(*muted),
++                       ";--cr-separator-color:", hex(*muted),
++                       ";--cr-scrollable-border-color:", hex(*muted), ";"});
++    }
++    // Errors are a soft red in every theme (see omarchy::kErrorColor).
++    base::StrAppend(&css_string,
++                    {"--omarchy-error:", hex(omarchy::kErrorColor),
++                     ";--cr-fallback-color-error:", hex(omarchy::kErrorColor),
++                     ";"});
++    // The launcher's mark, for the profile picker.
++    if (const auto icon = omarchy::IconPaletteFor(
++            omarchy::OmarchyTheme::GetInstance()->colors())) {
++      base::StrAppend(&css_string,
++                      {"--omarchy-logo-main:", hex(icon->main),
++                       ";--omarchy-logo-main-end:", hex(icon->main_end),
++                       ";--omarchy-logo-paper:", hex(icon->paper),
++                       ";--omarchy-logo-shadow:", hex(icon->shadow), ";"});
++    }
+   }
+ 
+   css_string.push_back('}');
+--- a/components/webui/flags/resources/app.css
++++ b/components/webui/flags/resources/app.css
+@@ -276,7 +276,7 @@
+ }
+ 
+ .blurb-warning {
+-  color: var(--warning-color);
++  color: var(--omarchy-error, var(--warning-color));
+   text-transform: uppercase;
+ }
+ 
+@@ -293,6 +293,8 @@
+ 
+ cr-tabs {
+   --cr-tabs-focus-outline: 2px solid var(--focus-shadow-color);
++  /* Unset without an Omarchy theme, so cr-tabs keeps its own colour. */
++  --cr-tabs-selected-color: var(--omarchy-accent);
+   border-bottom: 1px solid var(--cr-separator-color);
+ }
+ 
+--- a/ui/color/color_id.h
++++ b/ui/color/color_id.h
+@@ -554,6 +554,7 @@
+   E_CPONLY(kColorToolbarSearchFieldForegroundPlaceholder) \
+   E_CPONLY(kColorToolbarSearchFieldIcon) \
+   E_CPONLY(kColorTooltipBackground) \
++  E_CPONLY(kColorTooltipBorder) \
+   E_CPONLY(kColorTooltipForeground) \
+   E_CPONLY(kColorTreeBackground) \
+   E_CPONLY(kColorTreeNodeBackgroundSelectedFocused) \
+--- a/ui/color/ui_color_mixer.cc
++++ b/ui/color/ui_color_mixer.cc
+@@ -276,6 +276,7 @@
+       SetAlpha(kColorPrimaryBackground, 0xCC), {kColorWindowBackground});
+   mixer[kColorTooltipForeground] = GetResultingPaintColor(
+       SetAlpha(kColorPrimaryForeground, 0xDE), {kColorTooltipBackground});
++  mixer[kColorTooltipBorder] = {kColorTooltipForeground};
+   mixer[kColorTreeBackground] = {kColorPrimaryBackground};
+   mixer[kColorTreeNodeBackgroundSelectedFocused] = {
+       kColorItemSelectionBackground};
+--- a/ui/views/corewm/tooltip_view_aura.cc
++++ b/ui/views/corewm/tooltip_view_aura.cc
+@@ -35,7 +35,7 @@
+   SetBackground(views::CreateSolidBackground(ui::kColorTooltipBackground));
+   SetBorder(views::CreatePaddedBorder(
+       views::CreateSolidBorder(kTooltipBorderThickness,
+-                               ui::kColorTooltipForeground),
++                               ui::kColorTooltipBorder),
+       kBorderInset - gfx::Insets(kTooltipBorderThickness)));
+ 
+   GetViewAccessibility().SetRole(ax::mojom::Role::kTooltip);
+--- a/ui/webui/resources/cr_components/most_visited/most_visited.css
++++ b/ui/webui/resources/cr_components/most_visited/most_visited.css
+@@ -132,6 +132,8 @@
+   -webkit-app-region: no-drag;
+   -webkit-tap-highlight-color: transparent;
+   align-items: center;
++  /* With an Omarchy theme, shortcuts are cards in the background colour. */
++  background-color: var(--omarchy-surface-card, transparent);
+   border-radius: 10px;
+   box-sizing: border-box;
+   cursor: pointer;
+--- a/ui/webui/resources/cr_elements/cr_dialog/cr_dialog.css
++++ b/ui/webui/resources/cr_elements/cr_dialog/cr_dialog.css
+@@ -13,7 +13,8 @@
+ 
+ dialog {
+   background-color: var(--cr-dialog-background-color, white);
+-  border: 0;
++  /* An Omarchy theme outlines dialogs in its lighter background. */
++  border: var(--omarchy-dialog-border, 0);
+   border-radius: var(--cr-dialog-border-radius, 8px);
+   bottom: 50%;
+   box-shadow: 0 0 16px rgba(0, 0, 0, 0.12),
+@@ -35,8 +36,8 @@
+         var(--google-grey-900));
+     /* Note: the colors in linear-gradient() are intentionally the same to
+      * add a 4% white layer on top of the fully opaque background-color. */
+-    background-image: linear-gradient(rgba(255, 255, 255, .04),
+-                                      rgba(255, 255, 255, .04));
++    background-image: var(--omarchy-dialog-tint,
++        linear-gradient(rgba(255, 255, 255, .04), rgba(255, 255, 255, .04)));
+   }
+ }
+ 
+@@ -71,7 +72,7 @@
+ }
+ 
+ dialog::backdrop {
+-  background-color: rgba(0, 0, 0, 0.6);
++  background-color: var(--omarchy-scrim, rgba(0, 0, 0, 0.6));
+   bottom: 0;
+   left: 0;
+   position: fixed;
