@@ -65,9 +65,20 @@
    profile_manager_observation_.Observe(profile_manager);
    OmarchyTheme::GetInstance()->AddObserver(this);
    for (Profile* profile : profile_manager->GetLoadedProfiles()) {
+@@ -127,6 +165,10 @@
+   for (auto& [profile, watch] : watches_) {
+     watch->Apply();
+   }
++  // Tooltips take their colours from the palette directly, under a colour key
++  // a theme switch does not change, so drop the cached providers. A tooltip
++  // is a new widget each time it shows, so the next one has the new colours.
++  ui::ColorProviderManager::Get().ResetColorProviderCache();
+ }
+ 
+ void OmarchyThemeBridge::OnProfileAdded(Profile* profile) {
 --- a/chrome/browser/omarchy/omarchy_theme_supplier.cc
 +++ b/chrome/browser/omarchy/omarchy_theme_supplier.cc
-@@ -98,19 +98,109 @@
+@@ -98,19 +98,15 @@
  }
  
  SkColor SecondaryForegroundFor(SkColor foreground,
@@ -91,104 +102,10 @@
 -                                          /*contrast_ratio=*/4.5f)
 -      .color;
 +  return foreground;
-+}
-+
-+namespace {
-+
-+// Lightness and saturation as Python's colorsys (and Omarchy's icon palette
-+// script) compute them.
-+struct Hls {
-+  double l;
-+  double s;
-+};
-+
-+Hls HlsOf(SkColor c) {
-+  const double r = SkColorGetR(c) / 255.0;
-+  const double g = SkColorGetG(c) / 255.0;
-+  const double b = SkColorGetB(c) / 255.0;
-+  const double max = std::max({r, g, b});
-+  const double min = std::min({r, g, b});
-+  const double l = (max + min) / 2;
-+  if (max == min) {
-+    return {l, 0};
-+  }
-+  const double d = max - min;
-+  return {l, l <= 0.5 ? d / (max + min) : d / (2 - max - min)};
-+}
-+
-+double Distance(SkColor a, SkColor b) {
-+  const double dr = (SkColorGetR(a) - static_cast<double>(SkColorGetR(b))) / 255;
-+  const double dg = (SkColorGetG(a) - static_cast<double>(SkColorGetG(b))) / 255;
-+  const double db = (SkColorGetB(a) - static_cast<double>(SkColorGetB(b))) / 255;
-+  return std::sqrt(dr * dr + dg * dg + db * db);
-+}
-+
-+// |p| of the way from |a| to |b|, rounded as the script rounds.
-+SkColor Mix(SkColor a, SkColor b, double p) {
-+  const auto channel = [p](U8CPU x, U8CPU y) {
-+    return static_cast<U8CPU>(
-+        static_cast<int>((x / 255.0 * (1 - p) + y / 255.0 * p) * 255 + 0.5));
-+  };
-+  return SkColorSetRGB(channel(SkColorGetR(a), SkColorGetR(b)),
-+                       channel(SkColorGetG(a), SkColorGetG(b)),
-+                       channel(SkColorGetB(a), SkColorGetB(b)));
-+}
-+
-+}  // namespace
-+
-+std::optional<IconPalette> IconPaletteFor(const ThemeColors& theme) {
-+  const auto get = [&theme](const char* key) -> std::optional<SkColor> {
-+    auto it = theme.colors.find(key);
-+    if (it == theme.colors.end()) {
-+      return std::nullopt;
-+    }
-+    const uint32_t rgb = it->second;
-+    return SkColorSetRGB((rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff);
-+  };
-+  const std::optional<SkColor> bg = get("background");
-+  const std::optional<SkColor> fg = get("foreground");
-+  const std::optional<SkColor> accent = get("accent");
-+  if (!bg || !fg || !accent) {
-+    return std::nullopt;
-+  }
-+  // A theme colour that stands apart from what it sits on, else |fallback|.
-+  const auto distinct = [](std::optional<SkColor> c, SkColor from,
-+                           double apart, SkColor fallback) {
-+    return c && Distance(*c, from) > apart ? *c : fallback;
-+  };
-+
-+  IconPalette palette;
-+  if (!theme.dark) {
-+    palette.paper = *bg;
-+    palette.shadow = Mix(distinct(get("dark_background"), *bg, 0.02,
-+                                  Mix(*bg, *fg, 0.1)),
-+                         *fg, 0.35);
-+  } else {
-+    palette.paper = distinct(get("bright_foreground"), *bg, 0.3, *fg);
-+    const std::optional<SkColor> darker = get("darker_background");
-+    palette.shadow = darker && HlsOf(*darker).l <= HlsOf(*bg).l + 0.05
-+                         ? *darker
-+                         : Mix(*bg, SK_ColorBLACK, 0.5);
-+  }
-+  // Colours the theme sets for its icons win.
-+  palette.paper = get("icon_paper").value_or(palette.paper);
-+  palette.shadow = get("icon_shadow").value_or(palette.shadow);
-+
-+  palette.main = *accent;
-+  const std::optional<SkColor> blue = get("blue");
-+  if ((HlsOf(palette.main).s < 0.2 ||
-+       Distance(palette.main, palette.paper) <= 0.25) &&
-+      blue) {
-+    palette.main = *blue;
-+  }
-+  palette.main = get("icon_main").value_or(palette.main);
-+  palette.main_end = get("icon_main_end")
-+                         .value_or(Mix(palette.main, palette.paper, 0.3));
-+  return palette;
  }
  
  OmarchyThemeSupplier::OmarchyThemeSupplier(const ThemeColors& theme)
-@@ -159,6 +249,16 @@
+@@ -159,6 +155,16 @@
        it != theme.colors.end()) {
      dark_foreground_ = to_sk(it->second);
    }
@@ -205,7 +122,7 @@
    // Fields, chips and selected rows inside a card are raised above it in the
    // lighter background.
    raised_ = lighter_background_;
-@@ -243,7 +343,34 @@
+@@ -243,7 +249,34 @@
      mixer[ui::kColorSysStateHover] = {hover_overlay};
      mixer[ui::kColorSysStateHoverOnSubtle] = {hover_overlay};
      mixer[kColorHoverButtonBackgroundHovered] = {hover_overlay};
@@ -241,7 +158,7 @@
      // The download bubble's rows paint their hover ink drop at full opacity
      // over the file name and status, so it must be the translucent overlay.
      mixer[kColorDownloadBubbleRowHover] = {hover_overlay};
-@@ -280,7 +407,7 @@
+@@ -280,7 +313,7 @@
      mixer[ui::kColorDialogBackground] = {*surface_};
      // Popups with their own background ID rather than the bubble one: the
      // tab search bubble, the profile menu, the omnibox results dropdown, the
@@ -250,7 +167,7 @@
      mixer[kColorTabSearchBackground] = {*surface_};
      mixer[kColorTabSearchFooterBackground] = {*surface_};
      mixer[kColorProfileMenuBackground] = {*surface_};
-@@ -288,8 +415,6 @@
+@@ -288,8 +321,6 @@
      mixer[kColorFindBarBackground] = {*surface_};
      mixer[kColorTabHoverCardBackground] = {*surface_};
      mixer[ui::kColorTooltipBackground] = {*surface_};
@@ -259,7 +176,7 @@
      // Side panel cards and dialogs (Customize OmaBrowse, bookmarks, history,
      // reading list) are cards on the panel's page colour.
      mixer[kColorSidePanelCardBackground] = {card_.value_or(*surface_)};
-@@ -345,19 +470,36 @@
+@@ -345,19 +376,36 @@
    }
    if (foreground_) {
      const SkColor secondary = SecondaryForegroundFor(
@@ -299,7 +216,7 @@
    if (accent_) {
      for (const ui::ColorId id : std::initializer_list<ui::ColorId>{
               ui::kColorSysOnTonalContainer, ui::kColorSysOnPrimaryContainer,
-@@ -370,6 +512,71 @@
+@@ -370,6 +418,71 @@
      mixer[ui::kColorSysOnPrimary] = {color_utils::PickContrastingColor(
          frame_.value_or(page_.value_or(SK_ColorBLACK)),
          foreground_.value_or(SK_ColorWHITE), *accent_)};
@@ -381,7 +298,7 @@
  
  namespace omarchy {
  
-@@ -29,14 +30,30 @@
+@@ -29,14 +30,18 @@
  // an opaque colour there would cover the control's text and icon.
  SkColor HoverOverlayFor(SkColor base, SkColor target);
  
@@ -402,22 +319,10 @@
 +// red in every theme, since some palettes' red is not red.
 +inline constexpr SkColor kErrorColor = SkColorSetRGB(0xf2, 0x8b, 0x82);
 +
-+// The launcher icon's colours for a theme, as omarchy-theme-icon-palette
-+// derives them, so the profile picker draws the same mark as the launcher.
-+struct IconPalette {
-+  SkColor main;      // The frame, at the bottom of its gradient.
-+  SkColor main_end;  // The frame, at the top of its gradient.
-+  SkColor paper;     // The block inside the frame.
-+  SkColor shadow;    // The hard shadow under both.
-+};
-+
-+// Returns nullopt when the theme lacks a background, foreground or accent.
-+std::optional<IconPalette> IconPaletteFor(const ThemeColors& theme);
-+
  // Supplies Omarchy's palette to a profile's ThemeService in memory. Nothing is
  // written to the profile's preferences, so no theme is left bound after the
  // browser is removed.
-@@ -72,6 +89,10 @@
+@@ -72,6 +77,10 @@
    std::optional<SkColor> foreground_;
    std::optional<SkColor> bright_foreground_;
    std::optional<SkColor> dark_foreground_;
@@ -461,49 +366,6 @@
  }
  
  TEST(OmarchyThemeSupplierTest, SecondaryForegroundFallsBackToForeground) {
-@@ -155,6 +163,42 @@
-                                                SkColorSetRGB(0x13, 0x14, 0x1c)));
- }
- 
-+// Expected values are what omarchy-theme-icon-palette prints for the themes.
-+TEST(OmarchyThemeSupplierTest, IconPaletteMatchesTheLauncherDark) {
-+  ThemeColors theme;
-+  theme.dark = true;
-+  theme.colors = {{"accent", 0x82fb9c},           {"background", 0x0b0c16},
-+                  {"darker_background", 0x06060c}, {"foreground", 0xddf7ff},
-+                  {"bright_foreground", 0xddf7ff}, {"blue", 0x829dd4}};
-+  const std::optional<IconPalette> palette = IconPaletteFor(theme);
-+  ASSERT_TRUE(palette);
-+  EXPECT_EQ(SkColorSetRGB(0x82, 0xfb, 0x9c), palette->main);
-+  EXPECT_EQ(SkColorSetRGB(0x9d, 0xfa, 0xba), palette->main_end);
-+  EXPECT_EQ(SkColorSetRGB(0xdd, 0xf7, 0xff), palette->paper);
-+  EXPECT_EQ(SkColorSetRGB(0x06, 0x06, 0x0c), palette->shadow);
-+}
-+
-+TEST(OmarchyThemeSupplierTest, IconPaletteMatchesTheLauncherLight) {
-+  ThemeColors theme;
-+  theme.dark = false;
-+  theme.colors = {{"accent", 0x1e66f5},
-+                  {"background", 0xeff1f5},
-+                  {"dark_background", 0xe3e4e8},
-+                  {"foreground", 0x4c4f69}};
-+  const std::optional<IconPalette> palette = IconPaletteFor(theme);
-+  ASSERT_TRUE(palette);
-+  EXPECT_EQ(SkColorSetRGB(0x1e, 0x66, 0xf5), palette->main);
-+  EXPECT_EQ(SkColorSetRGB(0x5d, 0x90, 0xf5), palette->main_end);
-+  EXPECT_EQ(SkColorSetRGB(0xef, 0xf1, 0xf5), palette->paper);
-+  EXPECT_EQ(SkColorSetRGB(0xae, 0xb0, 0xbc), palette->shadow);
-+}
-+
-+TEST(OmarchyThemeSupplierTest, IconPaletteNeedsTheBasics) {
-+  ThemeColors theme;
-+  theme.colors = {{"background", 0x000000}, {"foreground", 0xffffff}};
-+  EXPECT_FALSE(IconPaletteFor(theme));
-+}
-+
- TEST(OmarchyThemeSupplierTest, ReportsOwnThemeType) {
-   scoped_refptr<OmarchyThemeSupplier> supplier =
-       base::MakeRefCounted<OmarchyThemeSupplier>(ThemeColors{});
 --- a/chrome/browser/resources/components/components.css
 +++ b/chrome/browser/resources/components/components.css
 @@ -233,9 +233,9 @@
@@ -551,7 +413,7 @@
  }
 --- a/chrome/browser/resources/signin/profile_picker/profile_picker_main_view.css
 +++ b/chrome/browser/resources/signin/profile_picker/profile_picker_main_view.css
-@@ -46,9 +46,33 @@
+@@ -46,9 +46,21 @@
  }
  
  #pickerLogo {
@@ -567,25 +429,13 @@
 +}
 +
 +#pickerLogoThemed .logo-main {
-+  stop-color: var(--omarchy-logo-main);
-+}
-+
-+#pickerLogoThemed .logo-main-end {
-+  stop-color: var(--omarchy-logo-main-end);
-+}
-+
-+#pickerLogoThemed .logo-paper {
-+  fill: var(--omarchy-logo-paper);
-+}
-+
-+#pickerLogoThemed .logo-shadow {
-+  fill: var(--omarchy-logo-shadow);
++  fill: var(--omarchy-accent);
 +}
 +
  .title {
    margin-bottom: 16px;
  }
-@@ -179,7 +203,8 @@
+@@ -179,7 +191,8 @@
    }
  
    cr-icon[icon='profiles:add-custom'] {
@@ -598,7 +448,7 @@
  }
 --- a/chrome/browser/resources/signin/profile_picker/profile_picker_main_view.html.ts
 +++ b/chrome/browser/resources/signin/profile_picker/profile_picker_main_view.html.ts
-@@ -16,6 +16,22 @@
+@@ -16,6 +16,25 @@
    <div class="title-container">
      <img id="pickerLogo"
          src="picker_logo.svg" role="presentation">
@@ -606,17 +456,20 @@
 +         colours (omarchy-theme-icon-palette) takes the logo's place. -->
 +    <svg id="pickerLogoThemed" viewBox="0 0 512 512" role="presentation">
 +      <defs>
-+        <linearGradient id="pickerLogoMain" x1="0" y1="0" x2="0" y2="1">
-+          <stop class="logo-main-end"></stop>
-+          <stop class="logo-main" offset="1"></stop>
++        <linearGradient id="pickerLogoLight" x1="0" y1="0" x2="0" y2="1">
++          <stop stop-color="#fff" stop-opacity=".6"></stop>
++          <stop offset=".365" stop-color="#fff" stop-opacity=".3"></stop>
++          <stop offset=".542" stop-color="#fff" stop-opacity="0"></stop>
++        </linearGradient>
++        <linearGradient id="pickerLogoDark" x1="0" y1="0" x2="0" y2="1">
++          <stop offset=".542" stop-color="#000" stop-opacity="0"></stop>
++          <stop offset=".774" stop-color="#000" stop-opacity=".25"></stop>
++          <stop offset="1" stop-color="#000" stop-opacity=".5"></stop>
 +        </linearGradient>
 +      </defs>
-+      <path class="logo-shadow" transform="translate(0 10)"
-+          d="M43 47h426v53.25h-426zM43 100.25h53.25v53.25h-53.25zM149.5 100.25h53.25v53.25h-53.25zM256 100.25h53.25v53.25h-53.25zM362.5 100.25h106.5v53.25h-106.5zM43 153.5h426v53.25h-426zM43 206.75h53.25v53.25h-53.25zM43 260h53.25v53.25h-53.25zM43 313.25h53.25v53.25h-53.25zM43 366.5h53.25v53.25h-53.25zM43 419.75h53.25v53.25h-53.25zM256 260h159.75v53.25h-159.75zM256 313.25h106.5v53.25h-106.5zM256 366.5h53.25v53.25h-53.25zM362.5 366.5h53.25v53.25h-53.25z"></path>
-+      <path fill="url(#pickerLogoMain)"
-+          d="M43 47h426v53.25h-426zM43 100.25h53.25v53.25h-53.25zM149.5 100.25h53.25v53.25h-53.25zM256 100.25h53.25v53.25h-53.25zM362.5 100.25h106.5v53.25h-106.5zM43 153.5h426v53.25h-426zM43 206.75h53.25v53.25h-53.25zM43 260h53.25v53.25h-53.25zM43 313.25h53.25v53.25h-53.25zM43 366.5h53.25v53.25h-53.25zM43 419.75h53.25v53.25h-53.25z"></path>
-+      <path class="logo-paper"
-+          d="M256 260h159.75v53.25h-159.75zM256 313.25h106.5v53.25h-106.5zM256 366.5h53.25v53.25h-53.25zM362.5 366.5h53.25v53.25h-53.25z"></path>
++      <path class="logo-main" d="M43 47h426v53.25h-426zM43 100.25h53.25v53.25h-53.25zM149.5 100.25h53.25v53.25h-53.25zM256 100.25h53.25v53.25h-53.25zM362.5 100.25h106.5v53.25h-106.5zM43 153.5h426v53.25h-426zM43 206.75h53.25v53.25h-53.25zM43 260h53.25v53.25h-53.25zM43 313.25h53.25v53.25h-53.25zM43 366.5h53.25v53.25h-53.25zM43 419.75h53.25v53.25h-53.25zM256 260h159.75v53.25h-159.75zM256 313.25h106.5v53.25h-106.5zM256 366.5h53.25v53.25h-53.25zM362.5 366.5h53.25v53.25h-53.25z"></path>
++      <path fill="url(#pickerLogoLight)" d="M43 47h426v53.25h-426zM43 100.25h53.25v53.25h-53.25zM149.5 100.25h53.25v53.25h-53.25zM256 100.25h53.25v53.25h-53.25zM362.5 100.25h106.5v53.25h-106.5zM43 153.5h426v53.25h-426zM43 206.75h53.25v53.25h-53.25zM43 260h53.25v53.25h-53.25zM43 313.25h53.25v53.25h-53.25zM43 366.5h53.25v53.25h-53.25zM43 419.75h53.25v53.25h-53.25zM256 260h159.75v53.25h-159.75zM256 313.25h106.5v53.25h-106.5zM256 366.5h53.25v53.25h-53.25zM362.5 366.5h53.25v53.25h-53.25z"></path>
++      <path fill="url(#pickerLogoDark)" d="M43 47h426v53.25h-426zM43 100.25h53.25v53.25h-53.25zM149.5 100.25h53.25v53.25h-53.25zM256 100.25h53.25v53.25h-53.25zM362.5 100.25h106.5v53.25h-106.5zM43 153.5h426v53.25h-426zM43 206.75h53.25v53.25h-53.25zM43 260h53.25v53.25h-53.25zM43 313.25h53.25v53.25h-53.25zM43 366.5h53.25v53.25h-53.25zM43 419.75h53.25v53.25h-53.25zM256 260h159.75v53.25h-159.75zM256 313.25h106.5v53.25h-106.5zM256 366.5h53.25v53.25h-53.25zM362.5 366.5h53.25v53.25h-53.25z"></path>
 +    </svg>
      <h1 class="title" .innerHTML="${this.getTitle_()}"></h1>
      <div class="subtitle" .innerHTML="${this.getSubtitle_()}"></div>
@@ -631,7 +484,45 @@
  #include "chrome/browser/ui/color/chrome_color_id.h"
  #include "chrome/browser/ui/views/chrome_widget_sublevel.h"
  #include "components/url_formatter/elide_url.h"
-@@ -466,6 +467,15 @@
+@@ -73,8 +74,12 @@
+ 
+ // The minimum horizontal space between the edges of the text and the edges of
+ // the status bubble, not including the outer shadow ring.
+-constexpr int kTextHorizPadding = 10;
+-constexpr int kTextVertPadding = 5;
++constexpr int kTextHorizPadding = 8;
++constexpr int kTextVertPadding = 3;
++
++// The link preview is a quiet hint, so its text is no larger than this,
++// whatever size the UI font is.
++constexpr int kMaxFontSize = 12;
+ constexpr int kWindowMargin = 8;
+ 
+ // Delays before we start hiding or showing the bubble after we receive a
+@@ -94,9 +99,11 @@
+ // How long to delay before destroying an unused status bubble widget.
+ constexpr auto kDestroyPopupDelay = base::Seconds(10);
+ 
+-const gfx::FontList& GetFont() {
+-  return views::TypographyProvider::Get().GetFont(views::style::CONTEXT_LABEL,
+-                                                  views::style::STYLE_PRIMARY);
++gfx::FontList GetFont() {
++  const gfx::FontList& font = views::TypographyProvider::Get().GetFont(
++      views::style::CONTEXT_LABEL, views::style::STYLE_PRIMARY);
++  return font.DeriveWithSizeDelta(
++      std::min(0, kMaxFontSize - font.GetFontSize()));
+ }
+ 
+ }  // namespace
+@@ -252,6 +259,7 @@
+   SetUseDefaultFillLayout(true);
+ 
+   std::unique_ptr<views::Label> text = std::make_unique<views::Label>();
++  text->SetFontList(GetFont());
+   // Don't move this after AddChildView() since this function would trigger
+   // repaint which should not happen in the constructor.
+   SetTextLabelColors(text.get());
+@@ -466,6 +474,15 @@
  void StatusView::SetTextLabelColors(views::Label* text) {
    const bool active =
        status_bubble_->base_view()->GetWidget()->ShouldPaintAsActive();
@@ -647,7 +538,7 @@
    text->SetBackgroundColor(ui::kColorSysOmniboxContainer);
    // Text color is the focused tab text color, adjusted if required.
    text->SetEnabledColor(active ? kColorTabForegroundActiveFrameActive
-@@ -487,7 +497,13 @@
+@@ -487,7 +504,13 @@
    cc::PaintFlags flags;
    flags.setAntiAlias(true);
    flags.setStyle(cc::PaintFlags::kFill_Style);
@@ -769,7 +660,7 @@
          if (auto it = colors.find(key); it != colors.end()) {
            surface = opaque(it->second);
            break;
-@@ -592,9 +592,79 @@
+@@ -592,9 +592,198 @@
        base::StrAppend(&css_string,
                        {"--omarchy-secondary:",
                         hex(omarchy::SecondaryForegroundFor(
@@ -838,14 +729,133 @@
 +                    {"--omarchy-error:", hex(omarchy::kErrorColor),
 +                     ";--cr-fallback-color-error:", hex(omarchy::kErrorColor),
 +                     ";"});
-+    // The launcher's mark, for the profile picker.
-+    if (const auto icon = omarchy::IconPaletteFor(
-+            omarchy::OmarchyTheme::GetInstance()->colors())) {
++    // New tab shortcuts are cards in a theme, so they sit a little apart.
++    base::StrAppend(&css_string, {"--most-visited-gap:8px;"});
++
++    // DevTools draws from its own --sys-color-* tokens, which it sets on
++    // classes of the root element. This selector outranks those, so with a
++    // theme DevTools takes the palette: its toolbars are the frame colour,
++    // its panels the page colour, selection and focus the accent, and code
++    // the terminal colours. Its "Match Chrome color scheme" setting turns
++    // this off, since DevTools then skips colors.css altogether.
++    if (url.SchemeIs(content::kChromeDevToolsScheme)) {
++      static constexpr std::pair<const char*, const char*> kDevToolsVars[] = {
++          // Surfaces.
++          {"--sys-color-base", "background"},
++          {"--sys-color-cdt-base", "background"},
++          {"--sys-color-header-container", "background"},
++          {"--sys-color-surface1", "background"},
++          {"--sys-color-surface2", "background"},
++          {"--sys-color-base-container", "dark_background"},
++          {"--sys-color-cdt-base-container", "dark_background"},
++          {"--sys-color-surface", "dark_background"},
++          {"--sys-color-base-container-elevated", "lighter_background"},
++          {"--sys-color-neutral-container", "lighter_background"},
++          {"--sys-color-omnibox-container", "lighter_background"},
++          {"--sys-color-surface-variant", "lighter_background"},
++          {"--sys-color-surface3", "lighter_background"},
++          {"--sys-color-surface4", "lighter_background"},
++          {"--sys-color-surface5", "lighter_background"},
++          {"--sys-color-state-header-hover", "lighter_background"},
++          {"--sys-color-tonal-container", "selection"},
++          {"--sys-color-state-focus-select", "selection"},
++          // Text and lines.
++          {"--sys-color-on-surface", "foreground"},
++          {"--sys-color-on-base", "foreground"},
++          {"--sys-color-on-tonal-container", "foreground"},
++          {"--sys-color-state-on-header-hover", "foreground"},
++          {"--sys-color-on-surface-light", "dark_foreground"},
++          {"--sys-color-on-surface-light-graphics", "dark_foreground"},
++          {"--sys-color-outline", "dark_foreground"},
++          {"--sys-color-neutral-outline", "dark_foreground"},
++          {"--sys-color-tonal-outline", "dark_foreground"},
++          {"--sys-color-divider", "muted"},
++          {"--sys-color-on-base-divider", "muted"},
++          {"--sys-color-divider-prominent", "muted"},
++          {"--sys-color-divider-on-tonal-container", "muted"},
++          // The accent.
++          {"--sys-color-primary", "accent"},
++          {"--sys-color-primary-bright", "accent"},
++          {"--sys-color-on-surface-primary", "accent"},
++          {"--sys-color-state-focus-ring", "accent"},
++          {"--sys-color-state-text-highlight", "accent"},
++          {"--sys-color-on-primary", "background"},
++          {"--sys-color-state-on-text-highlight", "dark_background"},
++          // Named hues, for badges, the console and the panels' charts.
++          {"--sys-color-blue", "blue"},
++          {"--sys-color-blue-bright", "blue"},
++          {"--sys-color-green", "green"},
++          {"--sys-color-green-bright", "green"},
++          {"--sys-color-yellow", "yellow"},
++          {"--sys-color-yellow-bright", "yellow"},
++          {"--sys-color-cyan", "cyan"},
++          {"--sys-color-cyan-bright", "cyan"},
++          {"--sys-color-purple", "magenta"},
++          {"--sys-color-purple-bright", "magenta"},
++          {"--sys-color-pink", "magenta"},
++          {"--sys-color-pink-bright", "magenta"},
++          // Code, as a terminal colours it.
++          {"--sys-color-token-tag", "blue"},
++          {"--sys-color-token-type", "blue"},
++          {"--sys-color-token-definition", "blue"},
++          {"--sys-color-token-attribute", "yellow"},
++          {"--sys-color-token-attribute-value", "green"},
++          {"--sys-color-token-string", "green"},
++          {"--sys-color-token-string-special", "green"},
++          {"--sys-color-token-inserted", "green"},
++          {"--sys-color-token-property", "cyan"},
++          {"--sys-color-token-property-special", "cyan"},
++          {"--sys-color-token-builtin", "cyan"},
++          {"--sys-color-token-variable-special", "cyan"},
++          {"--sys-color-token-keyword", "magenta"},
++          {"--sys-color-token-pseudo-element", "magenta"},
++          {"--sys-color-token-number", "yellow"},
++          {"--sys-color-token-atom", "yellow"},
++          {"--sys-color-token-deleted", "red"},
++          {"--sys-color-token-variable", "foreground"},
++          {"--sys-color-token-comment", "dark_foreground"},
++          {"--sys-color-token-meta", "dark_foreground"},
++          {"--sys-color-token-subtle", "dark_foreground"},
++      };
++      for (const auto& [var, key] : kDevToolsVars) {
++        if (const auto color = palette(key)) {
++          base::StrAppend(&css_string, {var, ":", hex(*color), ";"});
++        }
++      }
++      if (const auto secondary = palette("light_foreground")) {
++        // Secondary text, where the light foreground reads on the panels.
++        if (const auto foreground = palette("foreground")) {
++          const std::string text = hex(omarchy::SecondaryForegroundFor(
++              *foreground, secondary,
++              palette("dark_background").value_or(SK_ColorBLACK)));
++          base::StrAppend(&css_string,
++                          {"--sys-color-on-surface-subtle:", text,
++                           ";--sys-color-on-surface-secondary:", text, ";"});
++        }
++      }
++      if (const auto page = palette("dark_background"); page && lighter) {
++        // Hover lifts a row to the lighter background, as in the browser.
++        const std::string hover =
++            rgba(omarchy::HoverOverlayFor(*page, *lighter));
++        base::StrAppend(&css_string,
++                        {"--sys-color-state-hover-on-subtle:", hover,
++                         ";--sys-color-state-hover-on-prominent:", hover,
++                         ";"});
++        if (selection) {
++          const std::string ripple =
++              rgba(omarchy::HoverOverlayFor(*lighter, *selection));
++          base::StrAppend(&css_string,
++                          {"--sys-color-state-ripple-neutral-on-subtle:",
++                           ripple, ";--sys-color-state-ripple-neutral-on-prominent:",
++                           ripple, ";--sys-color-state-ripple-primary:", ripple,
++                           ";"});
++        }
++      }
++      const std::string error = hex(omarchy::kErrorColor);
 +      base::StrAppend(&css_string,
-+                      {"--omarchy-logo-main:", hex(icon->main),
-+                       ";--omarchy-logo-main-end:", hex(icon->main_end),
-+                       ";--omarchy-logo-paper:", hex(icon->paper),
-+                       ";--omarchy-logo-shadow:", hex(icon->shadow), ";"});
++                      {"--sys-color-error:", error, ";--sys-color-error-bright:",
++                       error, ";--sys-color-error-outline:", error,
++                       ";--sys-color-on-surface-error:", error, ";"});
 +    }
    }
  
@@ -903,7 +913,19 @@
    GetViewAccessibility().SetRole(ax::mojom::Role::kTooltip);
 --- a/ui/webui/resources/cr_components/most_visited/most_visited.css
 +++ b/ui/webui/resources/cr_components/most_visited/most_visited.css
-@@ -132,6 +132,8 @@
+@@ -49,7 +49,10 @@
+   column-gap: var(--most-visited-gap, 0);
+   display: flex;
+   flex-wrap: wrap;
+-  height: calc(var(--row-count) * var(--tile-size));
++  height: calc(
++      var(--row-count) * var(--tile-size) +
++      max(0, var(--row-count) - 1) * var(--most-visited-gap, 0px));
++  row-gap: var(--most-visited-gap, 0);
+   justify-content: center;
+   margin-bottom: 8px;
+   opacity: 0;
+@@ -132,6 +135,8 @@
    -webkit-app-region: no-drag;
    -webkit-tap-highlight-color: transparent;
    align-items: center;
@@ -944,3 +966,156 @@
    bottom: 0;
    left: 0;
    position: fixed;
+--- a/chrome/browser/resources/signin/profile_picker/profile_picker_app.ts
++++ b/chrome/browser/resources/signin/profile_picker/profile_picker_app.ts
+@@ -9,6 +9,7 @@
+ import './profile_switch.js';
+ import '/strings.m.js';
+ 
++import {ColorChangeUpdater} from 'chrome://resources/cr_components/color_change_listener/colors_css_updater.js';
+ import type {CrViewManagerElement} from 'chrome://resources/cr_elements/cr_view_manager/cr_view_manager.js';
+ import {I18nMixinLit} from 'chrome://resources/cr_elements/i18n_mixin_lit.js';
+ import {WebUiListenerMixinLit} from 'chrome://resources/cr_elements/web_ui_listener_mixin_lit.js';
+@@ -94,6 +95,10 @@
+   override connectedCallback() {
+     super.connectedCallback();
+     this.setMinimumSize_();
++    // Reloads the Omarchy colour stylesheet when the theme changes, as the
++    // other pages do. Without a theme the page has no such stylesheet and
++    // this does nothing.
++    ColorChangeUpdater.forDocument().start();
+   }
+ 
+   override onRouteChange(route: Routes, step: string) {
+--- a/chrome/browser/resources/settings/about_page/about_page.html.ts
++++ b/chrome/browser/resources/settings/about_page/about_page.html.ts
+@@ -16,6 +16,23 @@
+         srcset="chrome://theme/current-channel-logo@1x 1x,
+                 chrome://theme/current-channel-logo@2x 2x"
+         alt="$i18n{aboutProductLogoAlt}" role="presentation">
++    <svg id="productLogoThemed" viewBox="43 47 426 426" role="presentation">
++      <defs>
++        <linearGradient id="productLogoLight" x1="0" y1="0" x2="0" y2="1">
++          <stop stop-color="#fff" stop-opacity=".6"></stop>
++          <stop offset=".365" stop-color="#fff" stop-opacity=".3"></stop>
++          <stop offset=".542" stop-color="#fff" stop-opacity="0"></stop>
++        </linearGradient>
++        <linearGradient id="productLogoDark" x1="0" y1="0" x2="0" y2="1">
++          <stop offset=".542" stop-color="#000" stop-opacity="0"></stop>
++          <stop offset=".774" stop-color="#000" stop-opacity=".25"></stop>
++          <stop offset="1" stop-color="#000" stop-opacity=".5"></stop>
++        </linearGradient>
++      </defs>
++      <path class="logo-main" d="M43 47h426v53.25h-426zM43 100.25h53.25v53.25h-53.25zM149.5 100.25h53.25v53.25h-53.25zM256 100.25h53.25v53.25h-53.25zM362.5 100.25h106.5v53.25h-106.5zM43 153.5h426v53.25h-426zM43 206.75h53.25v53.25h-53.25zM43 260h53.25v53.25h-53.25zM43 313.25h53.25v53.25h-53.25zM43 366.5h53.25v53.25h-53.25zM43 419.75h53.25v53.25h-53.25zM256 260h159.75v53.25h-159.75zM256 313.25h106.5v53.25h-106.5zM256 366.5h53.25v53.25h-53.25zM362.5 366.5h53.25v53.25h-53.25z"></path>
++      <path fill="url(#productLogoLight)" d="M43 47h426v53.25h-426zM43 100.25h53.25v53.25h-53.25zM149.5 100.25h53.25v53.25h-53.25zM256 100.25h53.25v53.25h-53.25zM362.5 100.25h106.5v53.25h-106.5zM43 153.5h426v53.25h-426zM43 206.75h53.25v53.25h-53.25zM43 260h53.25v53.25h-53.25zM43 313.25h53.25v53.25h-53.25zM43 366.5h53.25v53.25h-53.25zM43 419.75h53.25v53.25h-53.25zM256 260h159.75v53.25h-159.75zM256 313.25h106.5v53.25h-106.5zM256 366.5h53.25v53.25h-53.25zM362.5 366.5h53.25v53.25h-53.25z"></path>
++      <path fill="url(#productLogoDark)" d="M43 47h426v53.25h-426zM43 100.25h53.25v53.25h-53.25zM149.5 100.25h53.25v53.25h-53.25zM256 100.25h53.25v53.25h-53.25zM362.5 100.25h106.5v53.25h-106.5zM43 153.5h426v53.25h-426zM43 206.75h53.25v53.25h-53.25zM43 260h53.25v53.25h-53.25zM43 313.25h53.25v53.25h-53.25zM43 366.5h53.25v53.25h-53.25zM43 419.75h53.25v53.25h-53.25zM256 260h159.75v53.25h-159.75zM256 313.25h106.5v53.25h-106.5zM256 366.5h53.25v53.25h-53.25zM362.5 366.5h53.25v53.25h-53.25z"></path>
++    </svg>
+     <div class="product-title">$i18n{aboutProductTitle}</div>
+   </div>
+   <div class="cr-row two-line">
+--- a/chrome/browser/resources/settings/about_page/about_page.css
++++ b/chrome/browser/resources/settings/about_page/about_page.css
+@@ -26,9 +26,24 @@
+ }
+ 
+ #productLogo {
++  display: var(--omarchy-stock-row, inline);
+   margin-inline-end: var(--about-page-image-space);
+ }
+ 
++/* With an Omarchy theme the mark is drawn in the theme's accent, lighter at
++ * the top and darker at the bottom, as the launcher icon. */
++#productLogoThemed {
++  display: var(--omarchy-theme-row, none);
++  flex-shrink: 0;
++  height: 32px;
++  margin-inline-end: var(--about-page-image-space);
++  width: 32px;
++}
++
++#productLogoThemed .logo-main {
++  fill: var(--omarchy-accent);
++}
++
+ .icon-container {
+   margin-inline-end: var(--about-page-image-space);
+   min-width: 32px;  /* The width of the product-logo img. */
+--- a/chrome/browser/resources/signin/profile_picker/BUILD.gn
++++ b/chrome/browser/resources/signin/profile_picker/BUILD.gn
+@@ -57,6 +57,7 @@
+   ]
+   ts_deps = [
+     "//third_party/lit/v3_0:build_ts",
++    "//ui/webui/resources/cr_components/color_change_listener:build_ts",
+     "//ui/webui/resources/cr_components/help_bubble:build_ts",
+     "//ui/webui/resources/cr_elements:build_ts",
+     "//ui/webui/resources/js:build_ts",
+--- a/chrome/browser/ui/views/profiles/profile_picker_view.h
++++ b/chrome/browser/ui/views/profiles/profile_picker_view.h
+@@ -12,7 +12,9 @@
+ #include "base/gtest_prod_util.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/weak_ptr.h"
++#include "base/scoped_observation.h"
+ #include "build/buildflag.h"
++#include "chrome/browser/omarchy/omarchy_theme.h"
+ #include "chrome/browser/profiles/profile.h"
+ #include "chrome/browser/ui/chrome_web_modal_dialog_manager_delegate.h"
+ #include "chrome/browser/ui/profiles/profile_picker.h"
+@@ -49,7 +51,8 @@
+       public views::WebContentsDelegateViews<ProfilePickerView>,
+       public web_modal::WebContentsModalDialogHost,
+       public ui::AcceleratorProvider,
+-      public ChromeWebModalDialogManagerDelegate {
++      public ChromeWebModalDialogManagerDelegate,
++      public omarchy::OmarchyTheme::Observer {
+   METADATA_HEADER(ProfilePickerView, views::WidgetDelegateView)
+ 
+  public:
+@@ -71,6 +74,9 @@
+       base::OnceClosure navigation_finished_closure) override;
+   bool ShouldUseDarkColors() const override;
+   bool AreEffectsEnabled() const override;
++
++  // omarchy::OmarchyTheme::Observer:
++  void OnOmarchyThemeChanged() override;
+   content::WebContents* GetPickerContents() const override;
+   web_modal::WebContentsModalDialogHost* GetWebContentsModalDialogHost()
+       override;
+@@ -293,6 +299,9 @@
+ 
+   base::CallbackListSubscription web_contents_attached_subscription_;
+ 
++  base::ScopedObservation<omarchy::OmarchyTheme, omarchy::OmarchyTheme::Observer>
++      omarchy_theme_observation_{this};
++
+   base::WeakPtrFactory<ProfilePickerView> weak_ptr_factory_{this};
+ };
+ 
+--- a/chrome/browser/ui/views/profiles/profile_picker_view.cc
++++ b/chrome/browser/ui/views/profiles/profile_picker_view.cc
+@@ -563,6 +563,7 @@
+   SetProperty(views::kElementIdentifierKey, kViewId);
+ 
+   ConfigureAccelerators();
++  omarchy_theme_observation_.Observe(omarchy::OmarchyTheme::GetInstance());
+ 
+   // Record creation metrics.
+   base::UmaHistogramEnumeration("ProfilePicker.Shown", params_.entry_point());
+@@ -580,6 +581,16 @@
+   }
+ }
+ 
++void ProfilePickerView::OnOmarchyThemeChanged() {
++  // The picker runs in the system profile, which has no theme of its own, so
++  // an Omarchy theme switch leaves its window's colour key unchanged and the
++  // widget skips the update. Tell its pages directly, so they reload
++  // colors.css as the browser's own pages do.
++  if (GetWidget()) {
++    GetWidget()->NotifyColorProviderChanged();
++  }
++}
++
+ bool ProfilePickerView::MaybeReopen(ProfilePicker::Params& params) {
+   // Re-open if already closing or if the picker cannot be reused with `params`.
+   if (state_ != kClosing && params.CanReusePickerWindow(params_)) {
