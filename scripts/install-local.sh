@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs the OmaBrowse build for the current user only (no root needed).
-# Side by side with stock Helium: own install dir, own launcher, own desktop
+# Side by side with other browsers: own install dir, own launcher, own desktop
 # entry, and its own default profile (~/.config/net.imput.omabrowse).
 # Usage: install-local.sh [build-out-dir]
 set -euo pipefail
@@ -17,8 +17,11 @@ out=${1:-$here/build/src/out/Default}
 binary="OmaBrowse"
 
 # Runtime files: the same list scripts/package.sh ships, minus the browser
-# binary itself, which is copied under its own name below.
-files=$(grep -v -x -e helium -e '' "$here/package/runtime-files.txt")
+# binary itself, which is copied under its own name below. xdg-mime and
+# xdg-settings are left out too: the source tarball has no xdg-utils to build
+# them from, and the browser uses the system's (Omarchy ships xdg-utils).
+files=$(grep -v -x -e helium -e xdg-mime -e xdg-settings -e '' \
+    "$here/package/runtime-files.txt")
 
 # Each install goes into its own versioned directory and $prefix becomes a
 # symlink to it. A running OmaBrowse (including other apps' embedded copies)
@@ -27,7 +30,10 @@ files=$(grep -v -x -e helium -e '' "$here/package/runtime-files.txt")
 # running browsers crash when they next started a GPU or utility process.
 version_dir="$prefix-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$version_dir/locales" "$bin_dir" "$apps_dir"
-cp "$out/helium" "$version_dir/$binary"
+# A build directory has the binary as "helium"; a release tarball already
+# ships it as OmaBrowse.
+if [ -e "$out/$binary" ]; then src_binary="$out/$binary"; else src_binary="$out/helium"; fi
+cp "$src_binary" "$version_dir/$binary"
 for f in $files; do
     if [ -e "$out/$f" ]; then
         cp -r "$out/$f" "$version_dir/"

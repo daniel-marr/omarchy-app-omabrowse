@@ -44,18 +44,30 @@ sign-in, no Safe Browsing, no telemetry, no field trials.
 
 ## Install
 
-OmaBrowse is early. For now it is built from source; an Omarchy package is
-the next step.
+Download the latest release and run its installer. It installs for the
+current user, no root needed:
+
+```sh
+curl -LO https://github.com/daniel-marr/omarchy-app-omabrowse/releases/latest/download/omabrowse-linux-x86_64.tar.xz
+tar xJf omabrowse-linux-x86_64.tar.xz
+./omabrowse-*/install.sh
+```
+
+To update, do the same with the newer release; open windows keep running and
+pick up the new version when you restart OmaBrowse. To remove it, run
+`./omabrowse-*/uninstall.sh` (add `--purge` to delete your profile too).
+
+The install goes to `~/.local/opt/omabrowse`, with a launcher in
+`~/.local/bin` and a desktop entry, and leaves a stock Helium untouched.
+
+### Building from source
 
 ```sh
 git clone https://github.com/daniel-marr/omarchy-app-omabrowse.git
 cd omarchy-app-omabrowse
 ./scripts/docker-build.sh      # builds Chromium in a container; this takes hours
-./scripts/install-local.sh     # installs for the current user, no root needed
+./scripts/install-local.sh     # installs the build for the current user
 ```
-
-The local install goes to `~/.local/opt/omabrowse`, with a launcher in
-`~/.local/bin` and a desktop entry, and leaves a stock Helium untouched.
 
 ## How it is built
 
