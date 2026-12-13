@@ -1,0 +1,142 @@
+--- a/chrome/app/generated_resources.grd
++++ b/chrome/app/generated_resources.grd
+@@ -6455,7 +6455,7 @@
+         Unknown
+       </message>
+ 
+-      <!-- Helium Widevine prompt -->
++      <!-- OmaBrowse Widevine prompt -->
+       <message name="IDS_HELIUM_DRM_INSTALL_FRAGMENT" desc="First DRM permission request following the site name">
+         Install Widevine to play protected content
+       </message>
+@@ -6463,9 +6463,9 @@
+         Use Widevine to play protected content
+       </message>
+       <message name="IDS_HELIUM_DRM_INSTALL_EXPLANATION" desc="Privacy explanation for first-time DRM installation">
+-        Widevine is closed-source DRM software from Google. Some sites need it to play protected content. If you allow this, Helium will install it now and ask again before another site uses it. Sites that use Widevine will be able to see which protected formats your device supports, which could help them fingerprint and track you.
++        Widevine is closed-source DRM software from Google. Some sites need it to play protected content. If you allow this, OmaBrowse will install it now and ask again before another site uses it. Sites that use Widevine will be able to see which protected formats your device supports, which could help them fingerprint and track you.
+ 
+-By installing Widevine, you agree to Google's terms of use. Helium is unable to inspect or verify the contents of the Widevine component, and is not responsible for any loss or damage from your use of it.
++By installing Widevine, you agree to Google's terms of use. OmaBrowse is unable to inspect or verify the contents of the Widevine component, and is not responsible for any loss or damage from your use of it.
+       </message>
+       <message name="IDS_HELIUM_DRM_PLAYBACK_EXPLANATION" desc="Privacy explanation for DRM playback">
+         This site will be able to see which protected formats your device supports, which could help it fingerprint and track you. Allow only if you trust this site.
+@@ -6480,13 +6480,13 @@
+         Couldn't install Widevine.
+       </message>
+       <message name="IDS_HELIUM_DRM_SERVICES_DISABLED" desc="Shown in the Widevine prompt when Widevine can't be downloaded because component updates are turned off">
+-        Widevine can't be installed while component updates are turned off. Turn them on in Helium services, then reload this page.
++        Widevine can't be installed while component updates are turned off. Turn them on in OmaBrowse services, then reload this page.
+       </message>
+-      <message name="IDS_HELIUM_DRM_OPEN_SETTINGS" desc="Button in the Widevine prompt that opens the Helium services settings page, where component updates can be turned on">
+-        Open Helium services
++      <message name="IDS_HELIUM_DRM_OPEN_SETTINGS" desc="Button in the Widevine prompt that opens the OmaBrowse services settings page, where component updates can be turned on">
++        Open OmaBrowse services
+       </message>
+       <message name="IDS_HELIUM_DRM_RELAUNCH_MESSAGE" desc="Shown in the Widevine prompt when the browser has to relaunch before it can use the installed Widevine">
+-        Relaunch Helium to finish installing Widevine.
++        Relaunch OmaBrowse to finish installing Widevine.
+       </message>
+ 
+       <message name="IDS_PASSWORD_MANAGER_ACCOUNT_CHOOSER_TITLE" desc="The title of the account chooser dialog.">
+--- a/chrome/app/settings_strings.grdp
++++ b/chrome/app/settings_strings.grdp
+@@ -3142,7 +3142,7 @@
+       This applies to all profiles. If Widevine DRM is installed, turning this off deletes it. You'll be asked before it's downloaded again.
+     </message>
+     <message name="IDS_SETTINGS_HELIUM_DRM_DESCRIPTION" desc="Description of the Widevine DRM site permission section on the protected content settings page. Widevine is a product name.">
+-      Some streaming sites need Widevine to play protected video and audio. Helium downloads it the first time you allow a site to use it.
++      Some streaming sites need Widevine to play protected video and audio. OmaBrowse downloads it the first time you allow a site to use it.
+     </message>
+     <message name="IDS_SETTINGS_HELIUM_DRM_ASK" desc="Label for the ask-before-use option of the Widevine DRM site permission.">
+       Sites can ask to use Widevine
+--- a/chrome/app/glic_strings.grdp
++++ b/chrome/app/glic_strings.grdp
+@@ -180,7 +180,7 @@
+     Preview
+   </message>
+   <message name="IDS_SETTINGS_GLIC_INLINE_CUE_MENU_PREVIEW_TEXT" desc="Text displayed in the preview box with highlighted words.">
+-    Helium is made possible by the Helium open source project and other <ph name="BEGIN_HIGHLIGHT">&lt;span class="preview-highlight-box"&gt;&lt;span class="preview-highlight-text"&gt;</ph>open source<ph name="END_HIGHLIGHT">&lt;/span&gt;&lt;/span&gt;</ph> software.
++    OmaBrowse is made possible by the Helium and Chromium open source projects and other <ph name="BEGIN_HIGHLIGHT">&lt;span class="preview-highlight-box"&gt;&lt;span class="preview-highlight-text"&gt;</ph>open source<ph name="END_HIGHLIGHT">&lt;/span&gt;&lt;/span&gt;</ph> software.
+   </message>
+   <message name="IDS_SETTINGS_GLIC_INLINE_CUE_MENU_BLOCKED_EXCEPTIONS" desc="Header for the list of sites blocked from showing the inline cue menu.">
+     Not allowed to show text actions
+--- a/components/contextual_tasks_strings.grdp
++++ b/components/contextual_tasks_strings.grdp
+@@ -14,7 +14,7 @@
+     Google Search in side panel
+   </message>
+   <message name="IDS_CONTEXTUAL_TASKS_CUSTOMIZE_CHROME_LABEL_IN_CHROME" desc="The label shown in the Customize Chrome settings menu to pin Contextual Tasks to the toolbar.">
+-    Google Search in Helium
++    Google Search in OmaBrowse
+   </message>
+   <message name="IDS_CONTEXTUAL_TASKS_CUSTOMIZE_CHROME_LABEL_PANEL" desc="The label shown in the Customize Chrome settings menu to pin Contextual Tasks to the toolbar.">
+     Google Search panel
+--- a/extensions/strings/extensions_chromium_strings.grdp
++++ b/extensions/strings/extensions_chromium_strings.grdp
+@@ -1,26 +1,26 @@
+ <?xml version='1.0' encoding='utf-8'?>
+ <grit-part>
+   <message name="IDS_EXTENSION_EXTERNAL_INSTALL_PROMPT_TITLE_APP" desc="Titlebar of the prompt window for an externally installed app">
+-    Another program on your computer added an app that may change the way Helium works.
++    Another program on your computer added an app that may change the way OmaBrowse works.
+ 
+ <ph name="EXTENSION_NAME">$1<ex>Babylon Toolbar</ex></ph>
+   </message>
+   <message name="IDS_EXTENSION_EXTERNAL_INSTALL_PROMPT_TITLE_EXTENSION" desc="Titlebar of the prompt window for an externally installed extension">
+-    Another program on your computer added an extension that may change the way Helium works.
++    Another program on your computer added an extension that may change the way OmaBrowse works.
+ 
+ <ph name="EXTENSION_NAME">$1<ex>Babylon Toolbar</ex></ph>
+   </message>
+   <message name="IDS_EXTENSION_EXTERNAL_INSTALL_PROMPT_TITLE_THEME" desc="Titlebar of the prompt window for an externally installed theme">
+-    Another program on your computer added a theme that may change the way Helium works.
++    Another program on your computer added a theme that may change the way OmaBrowse works.
+ 
+ <ph name="EXTENSION_NAME">$1<ex>Babylon Toolbar</ex></ph>
+   </message>
+   <message name="IDS_EXTENSION_EXTERNAL_INITIAL_INSTALL_PROMPT_TITLE_EXTENSION" desc="">
+-    <ph name="PARTNER_NAME">$1<ex>Google</ex></ph> has added an extension that may change the way Helium works.
++    <ph name="PARTNER_NAME">$1<ex>Google</ex></ph> has added an extension that may change the way OmaBrowse works.
+ 
+ <ph name="EXTENSION_NAME">$2<ex>Babylon Toolbar</ex></ph>
+   </message>
+   <message name="IDS_EXTENSION_EXTERNAL_INSTALL_PROMPT_ABORT_BUTTON" desc="Button on the external install prompt to remove an extension installed by a third party.">
+-    Remove from Helium
++    Remove from OmaBrowse
+   </message>
+ </grit-part>
+\ No newline at end of file
+--- a/extensions/strings/extensions_strings.grd
++++ b/extensions/strings/extensions_strings.grd
+@@ -463,7 +463,7 @@
+         Could not add application "<ph name="TO_INSTALL_APP_NAME">$1<ex>Google Mail</ex></ph>" because it conflicts with "<ph name="INSTALLED_APP_NAME">$2<ex>Google Calendar</ex></ph>".
+       </message>
+       <message name="IDS_EXTENSION_INSTALL_PROCESS_CRASHED" desc="Error message in case package fails to install because a utility process crashed.">
+-        Could not install package because a utility process crashed. Try restarting Helium and trying again.
++        Could not install package because a utility process crashed. Try restarting OmaBrowse and trying again.
+       </message>
+       <message name="IDS_EXTENSION_INSTALL_UNEXPECTED_ID" desc="Error displayed during installation of a side-loaded app, extension, or theme when the ID of the referenced extension does not match the ID the developer declared during registration.">
+         Expected ID "<ph name="EXPECTED_ID">$1<ex>bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</ex></ph>", but ID was "<ph name="NEW_ID">$2<ex>aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa</ex></ph>"
+--- a/components/helium_onboarding/index.html
++++ b/components/helium_onboarding/index.html
+@@ -5,7 +5,7 @@
+     <meta charset="UTF-8" />
+     <link rel="icon" type="image/png" href="/favicon.png" />
+     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+-    <title>Helium Setup</title>
++    <title>OmaBrowse Setup</title>
+ </head>
+ 
+ <body>
+--- a/components/helium_services/schema.cc
++++ b/components/helium_services/schema.cc
+@@ -30,7 +30,7 @@
+           {
+             1,
+             "Automatic component updates are now available. They're managed by the same toggle that enables automatic browser updates.\n"
+-            "From now on, you'll be notified about major changes to Helium services. Even though these notifications are extremely rare, you can choose to ignore them and accept all future changes automatically."
++            "From now on, you'll be notified about major changes to OmaBrowse services. Even though these notifications are extremely rare, you can choose to ignore them and accept all future changes automatically."
+           }
+           // TODO: before enabling kHeliumWebPush by default, add this entry,
+           // bump kHeliumCurrentSchemaVersion to 2 and require

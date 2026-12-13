@@ -1,0 +1,64 @@
+--- a/components/crash/core/app/crashpad_linux.cc
++++ b/components/crash/core/app/crashpad_linux.cc
+@@ -179,7 +179,7 @@
+     if (!base::PathService::Get(base::DIR_EXE, &handler_path)) {
+       return false;
+     }
+-    handler_path = handler_path.Append("helium_crashpad_handler");
++    handler_path = handler_path.Append("omabrowse_crashpad_handler");
+ 
+     // When --use-cros-crash-reporter is set (below), the handler passes dumps
+     // to ChromeOS's /sbin/crash_reporter which in turn passes the dump to
+--- a/components/crash/core/app/BUILD.gn
++++ b/components/crash/core/app/BUILD.gn
+@@ -290,7 +290,7 @@
+   # define custom UserStreamDataSources.
+   executable("chrome_crashpad_handler") {
+     if (is_linux) {
+-      output_name = "helium_crashpad_handler"
++      output_name = "omabrowse_crashpad_handler"
+     }
+     sources = [ "chrome_crashpad_handler.cc" ]
+ 
+--- a/chrome/BUILD.gn
++++ b/chrome/BUILD.gn
+@@ -1916,7 +1916,7 @@
+     }
+ 
+     extract_symbols("chrome_crashpad_symbols") {
+-      binary = "$root_out_dir/helium_crashpad_handler"
++      binary = "$root_out_dir/omabrowse_crashpad_handler"
+ 
+       if (current_cpu == "x86") {
+         # GYP used "ia32" so keep that naming for back-compat.
+--- a/chrome/installer/linux/BUILD.gn
++++ b/chrome/installer/linux/BUILD.gn
+@@ -75,7 +75,7 @@
+ 
+ packaging_files_executables = [
+   "$root_out_dir/helium",
+-  "$root_out_dir/helium_crashpad_handler",
++  "$root_out_dir/omabrowse_crashpad_handler",
+ ]
+ 
+ packaging_files_shlibs = []
+@@ -214,7 +214,7 @@
+ }
+ 
+ strip_binary("strip_chrome_crashpad_handler") {
+-  binary_input = "$root_out_dir/helium_crashpad_handler"
++  binary_input = "$root_out_dir/omabrowse_crashpad_handler"
+   deps = [ "//components/crash/core/app:chrome_crashpad_handler" ]
+ }
+ 
+--- a/chrome/app/chrome_main_delegate.cc
++++ b/chrome/app/chrome_main_delegate.cc
+@@ -438,7 +438,7 @@
+   if (print_product_version) {
+     UNSAFE_TODO(printf("%s\n", version_info::GetHeliumVersionNumber().data()));
+   } else {
+-    UNSAFE_TODO(printf("%s %s (Chromium %s)\n", PRODUCT_FULLNAME_STRING,
++    UNSAFE_TODO(printf("OmaBrowse %s (Chromium %s)\n",
+                        version_info::GetHeliumVersionNumber().data(),
+                        CHROME_VERSION_STRING));
+   }
